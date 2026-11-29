@@ -5,7 +5,9 @@ name: iPhone build
 # signing secrets are in the repo) the same app signed for the App Store and sent to TestFlight.
 on:
   push:
-    branches: [main]
+    # main: the everyday build (ios-latest). adpreview: the advert preview with the debug menu (ios-adpreview-latest),
+    # pushed at the same commit as main whenever Randy wants a fresh one
+    branches: [main, adpreview]
   workflow_dispatch:
     inputs:
       simulator_check:
@@ -21,7 +23,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: ios-build
+  # one queue per branch and kind, so the advert preview and the store build never cancel the everyday build
+  group: ios-build-${{ github.ref_name }}-${{ (github.event_name == 'workflow_dispatch' && inputs.store) && 'store' || 'plain' }}
   cancel-in-progress: true
 
 jobs:
@@ -65,6 +68,7 @@ jobs:
       - name: Export the Xcode project
         env:
           EB_STORE: ${{ (github.event_name == 'workflow_dispatch' && inputs.store) && '1' || '' }}
+          EB_ADPREVIEW: ${{ github.ref_name == 'adpreview' && '1' || '' }}
         run: bash ios_plugin/ci.sh export
 
       - name: Build the app (unsigned .ipa)
@@ -78,11 +82,11 @@ jobs:
           path: build/ios/xcodebuild.log
           if-no-files-found: ignore
 
-      - name: Publish as the "ios-latest" release (the store version as "ios-store-latest")
+      - name: Publish as the "ios-latest" release (the store version as "ios-store-latest", the advert preview as "ios-adpreview-latest")
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ (github.event_name == 'workflow_dispatch' && inputs.store) && 'ios-store-latest' || 'ios-latest' }}
-          KIND: ${{ (github.event_name == 'workflow_dispatch' && inputs.store) && 'store version, ' || '' }}
+          TAG: ${{ github.ref_name == 'adpreview' && 'ios-adpreview-latest' || ((github.event_name == 'workflow_dispatch' && inputs.store) && 'ios-store-latest' || 'ios-latest') }}
+          KIND: ${{ github.ref_name == 'adpreview' && 'advert preview with the debug menu, ' || ((github.event_name == 'workflow_dispatch' && inputs.store) && 'store version, ' || '') }}
         run: |
           IPA=$(ls build/ios/EmeraldBreak-*.ipa)
           VER=$(basename "$IPA" .ipa | sed 's/EmeraldBreak-//')
@@ -94,6 +98,8 @@ jobs:
             --notes "Built from ${GITHUB_SHA::7}. Install with Sideloadly: drag EmeraldBreak.ipa in, sign in with your Apple ID, Start. With a free Apple ID the app runs for 7 days, then install it again."
 
       - name: Sign and send to TestFlight (once the repo has the signing secrets)
+        # never the advert preview: its sample adverts are not for testers or the store
+        if: ${{ github.ref_name != 'adpreview' }}
         # 26 Nov 2026: the "Testers" group in App Store Connect gets every build. Skips itself until the repo has the
         # secrets ASC_KEY_P8 (keys\AuthKey_2CAD29DLAB.p8) and IOS_DIST_KEY (keys\ios_distribution_key.pem)
         # (Settings > Secrets and variables > Actions).

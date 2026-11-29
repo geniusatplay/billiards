@@ -1289,6 +1289,8 @@ func _store_shots(dir: String) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shots="):
 			only = Array(a.substr(8).split(","))
+		elif a.begins_with("--pick="):
+			_store_pick = Array(a.substr(7).split("__"))
 	var keep := _store_begin()
 	# (26 Nov 2026, evening) Randy: "the images dont show the updated breaks". Racks a and b were made before the
 	# 17 Nov break fix. --laycands=yaw,yaw,... breaks the rack once per aim with today's physics and writes every
@@ -1341,8 +1343,8 @@ func _store_shots(dir: String) -> void:
 		_store_lays["a"] = lay_a
 		_store_lays["b"] = lay_b
 	var shots := ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"]
-	for k in range(21, 51):
-		shots.append(str(k))      # (26 Nov 2026) the 30 action pictures, the game's buttons showing
+	for k in range(21, 81):
+		shots.append(str(k))      # (26 Nov 2026) the 30 action pictures, the game's buttons showing; 51-80 (28 Nov)
 	for id in shots:
 		if not only.is_empty() and not (id in only):
 			continue
@@ -1493,6 +1495,9 @@ func _store_combos(dir: String) -> void:
 
 
 func _store_gear(scene: String, table: String, cue: String, balls: String) -> void:
+	if _store_pick.size() == 2:
+		scene = str(_store_pick[0])
+		table = str(_store_pick[1])
 	Game.set_s("scene", scene)
 	Game.set_s("table_style", table)
 	Game.set_s("cue_skin", cue)
@@ -1696,6 +1701,9 @@ func _store_showcase(dir: String, id: String, gear: Array, layout: Dictionary, c
 		hud.visible = true
 		stage.reset_manual()
 		return
+	if _store_pick.size() == 2 and COMBO_CAM.has(str(_store_pick[0])):
+		var cc: Array = COMBO_CAM[str(_store_pick[0])]
+		cam = [Vector3(0, float(cc[3]), 0), float(cc[2]), float(cc[1]), float(cc[0])]
 	_store_cam(cam[0], cam[1], cam[2], cam[3])
 	await _wait(2.5)
 	stage.call("_snap_orbit")
@@ -1723,7 +1731,7 @@ func _store_one(dir: String, id: String, lay_a: Dictionary, lay_b: Dictionary) -
 					cam01 = [float(parts[0]), float(parts[1])]
 			_store_gear(scene01, "emerald", "cue_galaxy", "balls")
 			await _store_versus(lay01)
-			game.guide_override = 3      # the full prediction: where both balls go (Settings → Aim guide)
+			game.guide_override = 0      # the game's own aim: the cue stick alone, no line (28 Nov 2026)
 			game.call("_apply_assist")
 			stage.set_view(Stage.View.AIM)
 			await _wait(3.0)
@@ -1837,10 +1845,10 @@ func _store_one(dir: String, id: String, lay_a: Dictionary, lay_b: Dictionary) -
 			for bs in sets:
 				await _store_balls(dir, id, str(bs), sets.size() > 1)
 		"14":
-			# spin and a raised cue: backspin with side, the full line drawn
+			# spin and a raised cue: backspin, the dot low on the spin pad
 			_store_gear("forge", "crimson", "cue_lava", "balls")
 			await _store_versus(lay_b, 1)      # stripes: a different shot from the hero's
-			game.guide_override = 3      # the full prediction: where both balls go
+			game.guide_override = 0      # the game's own aim: the cue stick alone, no line (28 Nov 2026)
 			game.call("_apply_assist")
 			game.control.offset = Vector2(0.0, -0.32)
 			(hud.get("_spin") as Widgets.SpinPad).set_spin(game.control.offset)
@@ -1867,10 +1875,14 @@ func _store_one(dir: String, id: String, lay_a: Dictionary, lay_b: Dictionary) -
 			_stack.clear()
 			go("menu")
 		"16":
-			# a legendary package opening
+			# a legendary package opening (the Phoenix cue; --revealcue=<cue id> for another legendary cue, 28 Nov 2026)
 			_end_match()
 			_store_gear("forge", "dragon", "cue_dragon_b", "molten")
-			Game.progress["owned"] = (Game.progress["owned"] as Array).filter(func(o): return o != "cue:cue_phoenix")
+			var rcue := "cue_phoenix"
+			for arg in OS.get_cmdline_user_args():
+				if arg.begins_with("--revealcue="):
+					rcue = arg.substr(12)
+			Game.progress["owned"] = (Game.progress["owned"] as Array).filter(func(o): return o != "cue:" + rcue)
 			Game.progress["packages"] = [105]
 			Game.progress_changed.emit()
 			_stack.clear()
@@ -1886,8 +1898,8 @@ func _store_one(dir: String, id: String, lay_a: Dictionary, lay_b: Dictionary) -
 					n.closed.emit(false)
 					n.queue_free()
 			Game.progress["packages"] = []
-			if not ("cue:cue_phoenix" in Game.progress["owned"]):
-				(Game.progress["owned"] as Array).append("cue:cue_phoenix")
+			if not (("cue:" + rcue) in Game.progress["owned"]):
+				(Game.progress["owned"] as Array).append("cue:" + rcue)
 			_stack.clear()
 			go("menu")
 			await _wait(0.5)
@@ -1992,8 +2004,46 @@ const STORE_ACTION := {
 	"48": ["pot", "skyline", "holo", "cue_rocket_c", "rain", "b", 0, "pocket"],
 	"49": ["strike", "orbit", "midnight", "cue_staff", "cathedral", "c", 0, "aim"],
 	"50": ["pot", "forge", "crimson", "cue_lava", "damascus", "d", 1, "low"],
+	# 28 Nov 2026, Randy: "create 10 more views like this" - shown first on his table + scene picks (--pick= puts
+	# any of them on another table and scene). Kinds: still = a mid-game table, no buttons; near = a ball about to
+	# drop; aimclose = the stick behind the white ball, close, no buttons.
+	"51": ["still", "aurora", "violet", "cue_vortex", "vortex", "b", 0, "wide"],
+	"52": ["still", "desert", "marble", "cue_marble", "marble", "a", 0, "high"],
+	"53": ["still", "grove", "vortex", "cue_vortex", "vortex", "c", 0, "rail"],
+	"54": ["aimclose", "reef", "vortex", "cue_vortex", "vortex", "d", 0, "tip"],
+	"55": ["near", "skyline", "holo", "cue_holo", "hologram", "b", 0, "inpocket"],
+	"56": ["aim", "cavern", "emerald", "cue_emerald_classic", "balls", "c", 1, "farend"],
+	"57": ["still", "forge", "molten", "cue_molten_a", "molten", "a", 0, "cluster"],
+	"58": ["break", "orbit", "galaxy", "cue_galaxy", "planets", "", 0, "topbreak"],
+	"59": ["strike", "aurora", "sea", "cue_kraken", "abyss", "d", 0, "shoulder"],
+	"60": ["roll", "aurora", "violet", "cue_vortex", "vortex", "b", 1, "above"],
+	# 28 Nov 2026 (00:57), Randy: "create 20 more scenes including 10 action from the designs I selected" - 61-70
+	# action (the game's buttons showing), 71-80 framings without buttons; each shown first on one of his picks
+	"61": ["strike", "orbit", "galaxy", "cue_galaxy", "planets", "a", 0, "facing"],
+	"62": ["pot", "skyline", "holo", "cue_holo", "hologram", "b", 0, "railpocket"],
+	"63": ["roll", "aurora", "violet", "cue_vortex", "vortex", "c", 1, "chaselow"],
+	"64": ["break", "forge", "molten", "cue_molten_a", "molten", "", 0, "rackside"],
+	"65": ["near", "reef", "vortex", "cue_kraken", "abyss", "d", 0, "pockettop"],
+	"66": ["roll", "desert", "marble", "cue_marble", "marble", "a", 1, "sidewide"],
+	"67": ["pot", "cavern", "emerald", "cue_crystal_c", "gemstone", "b", 1, "far"],
+	"68": ["strike", "grove", "vortex", "cue_rose", "origami", "c", 0, "top"],
+	"69": ["aim", "aurora", "sea", "cue_trident", "abyss", "d", 1, "lowaim"],
+	"70": ["hand", "skyline", "holo", "cue_rocket_c", "rain", "a", 0, "handlow"],
+	"71": ["still", "aurora", "violet", "cue_vortex", "vortex", "b", 0, "corner"],
+	"72": ["still", "forge", "molten", "cue_lava", "damascus", "a", 0, "pocketjaw"],
+	"73": ["aimclose", "orbit", "galaxy", "cue_galaxy", "planets", "c", 0, "tipfront"],
+	"74": ["still", "reef", "vortex", "cue_vortex", "vortex", "d", 0, "eightball"],
+	"75": ["still", "grove", "vortex", "cue_vortex", "vortex", "a", 0, "across"],
+	"76": ["still", "skyline", "holo", "cue_holo", "hologram", "b", 0, "orbithigh"],
+	"77": ["still", "desert", "marble", "cue_marble", "marble", "c", 0, "legs"],
+	"78": ["still", "cavern", "emerald", "cue_emerald_classic", "balls", "d", 0, "cornerclose"],
+	"79": ["aimclose", "aurora", "sea", "cue_kraken", "abyss", "a", 0, "cueside"],
+	"80": ["still", "orbit", "galaxy", "cue_galaxy", "planets", "b", 0, "headon"],
 }
 var _store_lays := {}
+## --pick=scene__table: every picture of this run on that table in that scene (28 Nov 2026: Randy's 9 picks, each
+## view rendered once per pick); cues and ball sets stay as each picture has them
+var _store_pick: Array = []
 var _sl_ball := -1                 # the ball _store_line_up lined the cue up on, and its pocket's mouth
 var _sl_mouth := Vector2.ZERO
 
@@ -2015,7 +2065,7 @@ func _store_action(dir: String, id: String) -> void:
 		await _store_action_break(dir, name, cam)
 		return
 	await _store_versus(_store_lays[c[5]], group)
-	if _sl_ball < 0 and kind in ["strike", "roll", "pot"]:
+	if _sl_ball < 0 and kind in ["strike", "roll", "pot", "near"]:
 		# no clear pot for that group on that table: the other group, then the other tables
 		for alt in [[c[5], 1 - group], ["a", group], ["b", group], ["c", group], ["d", group], ["a", 1 - group], ["b", 1 - group], ["c", 1 - group], ["d", 1 - group]]:
 			await _store_versus(_store_lays[alt[0]], alt[1])
@@ -2044,6 +2094,35 @@ func _store_action(dir: String, id: String) -> void:
 			mouth = best_m
 	print("STORE %s %s: ball %d -> pocket %s" % [id, kind, sim.num[ob] if ob >= 0 else -1, mouth])
 	match kind:
+		"still":
+			# (28 Nov 2026) the mid-game table as it lies, no buttons: a framing of its own
+			hud.visible = false
+			_store_still_cam(cam)
+			await _wait(2.5)
+			stage.call("_snap_orbit")
+			await _wait(0.3)
+			await _shot(dir, name)
+			hud.visible = true
+			stage.reset_manual()
+		"aimclose":
+			# (28 Nov 2026) lined up, then close beside the white ball: the tip and the ball in profile, no buttons
+			stage.set_view(Stage.View.AIM)
+			await _wait(3.0)
+			stage.call("_snap_orbit")
+			hud.visible = false
+			var aim_c := Vector2.from_angle(game.control.yaw)
+			if cam == "tipfront":
+				# in front of the white ball, looking back at it and the tip
+				_store_cam_along(game.cue_ball_pos() - aim_c * 0.06, (-aim_c).rotated(0.4 if group == 0 else -0.4), 0.3, 6.0)
+			elif cam == "cueside":
+				# the whole stick from the side
+				_store_cam_along(game.cue_ball_pos() - aim_c * 0.55, aim_c.rotated(PI / 2.0), 1.6, 12.0)
+			else:
+				_store_cam_along(game.cue_ball_pos() - aim_c * 0.05, aim_c.rotated(1.35 if group == 0 else -1.35), 0.42, 9.0)
+			await _wait(2.0)
+			await _shot(dir, name)
+			hud.visible = true
+			stage.reset_manual()
 		"aim", "spin":
 			if kind == "spin":
 				game.control.offset = Vector2(0.18 if group == 0 else -0.2, -0.3)
@@ -2052,7 +2131,19 @@ func _store_action(dir: String, id: String) -> void:
 			stage.set_view(Stage.View.AIM)
 			await _wait(3.0)
 			stage.call("_snap_orbit")
-			if kind == "aim":
+			if kind == "aim" and cam == "lowaim":
+				# (28 Nov 2026) crouched low behind the white ball
+				stage.set("_idle_spin", false)
+				stage.set("_manual", true)
+				stage.set("_want_pitch", deg_to_rad(10.0))
+				stage.set("_want_dist", 0.85)
+				stage.call("_snap_orbit")
+			elif kind == "aim" and cam == "farend":
+				# (28 Nov 2026) from beyond the target, looking back at the player lining up
+				var aim_f := Vector2.from_angle(game.control.yaw)
+				_store_cam_along(game.cue_ball_pos() + aim_f * 0.55, -aim_f, 1.45, 16.0)
+				await _wait(1.5)
+			elif kind == "aim":
 				# a little higher than the playing view, so the shot ahead shows
 				stage.set("_idle_spin", false)
 				stage.set("_manual", true)
@@ -2067,13 +2158,17 @@ func _store_action(dir: String, id: String) -> void:
 			game.rules.ball_in_hand = true
 			game.call("_start_turn")
 			await _wait(2.5)
+			if cam == "handlow":
+				# (28 Nov 2026) the white ball with its gold ring, seen from low beside it
+				_store_cam_along(game.cue_ball_pos(), Vector2(1, 0), 0.9, 30.0)
+				await _wait(1.5)
 			await _shot(dir, name)
 			game.rules.ball_in_hand = false
 		"top":
 			stage.set_view(Stage.View.TOP)
 			await _wait(2.5)
 			await _shot(dir, name)
-		"strike", "roll", "pot":
+		"strike", "roll", "pot", "near":
 			stage.set_view(Stage.View.AIM)
 			await _wait(2.6)
 			stage.call("_snap_orbit")
@@ -2088,7 +2183,18 @@ func _store_action(dir: String, id: String) -> void:
 			game.ball_potted.connect(on_pot)
 			var power := 0.42 if kind != "strike" else 0.6
 			game.fire(game.control.yaw, power, game.control.offset, 0.0)
-			if kind == "strike":
+			if kind == "strike" and cam == "facing":
+				# (28 Nov 2026) in front of the white ball, the stick coming at the camera
+				var aim_v := Vector2.from_angle(game.control.yaw)
+				_store_cam_along(game.cue_ball_pos() - aim_v * 0.1, (-aim_v).rotated(0.4 if group == 0 else -0.4), 0.45, 7.0)
+			elif kind == "strike" and cam == "top":
+				var aim_t := Vector2.from_angle(game.control.yaw)
+				_store_cam_along(game.cue_ball_pos() + aim_t * 0.15, aim_t, 0.55, 62.0)
+			elif kind == "strike" and cam == "shoulder":
+				# (28 Nov 2026) low behind the stick, down the line of the shot
+				var aim_s := Vector2.from_angle(game.control.yaw)
+				_store_cam_along(game.cue_ball_pos() + aim_s * 0.35, aim_s, 1.05, 7.0)
+			elif kind == "strike":
 				# beside the white ball: the stick meeting it, the shot ahead
 				var aim_d := Vector2.from_angle(game.control.yaw)
 				_store_cam_along(game.cue_ball_pos() + aim_d * 0.16, aim_d.rotated(-0.95 if group == 0 else 0.95), 0.62, 11.0)
@@ -2103,15 +2209,21 @@ func _store_action(dir: String, id: String) -> void:
 				elif kind == "roll":
 					if ob < 0 or potted[0] or sim.pos[ob].distance_to(o0) > to_go * 0.55:
 						break
+				elif kind == "near":
+					if ob < 0 or potted[0] or sim.pos[ob].distance_to(mouth) < 0.09:
+						break
 				elif potted[0]:
 					break
 				if game.state != PoolGame.State.ROLLING:
 					print("STORE %s WARN: the shot ended before its moment" % id)
 					break
 			game.process_mode = Node.PROCESS_MODE_DISABLED
+			if kind == "near":
+				hud.visible = false
 			await _wait(0.6 if kind == "pot" else 0.3)    # (the pot feed's card slides in)
 			print("STORE %s: %d card(s) in the pot feed" % [id, hud.pot_feed().count()])
 			await _shot(dir, name)
+			hud.visible = true
 			game.process_mode = Node.PROCESS_MODE_INHERIT
 			game.ball_potted.disconnect(on_pot)
 			PotFeed.test_hold = false
@@ -2138,8 +2250,106 @@ func _store_action_cam(cam: String, ob: int, mouth: Vector2) -> void:
 			_store_cam_along(mid, Vector2(-d.y, d.x), 0.72, 18.0)
 		"low":
 			_store_cam(Vector3(0, -0.05, 0), 2.1, 24.0, 0.6)
+		"inpocket":
+			# (28 Nov 2026) from just over the pocket, cloth-high, looking back at the ball coming in
+			_store_cam_along(mouth - d * 0.16, -d, 0.26, 10.0)
+		"above":
+			# (28 Nov 2026) high over the rolling ball, looking down its way to the pocket
+			_store_cam_along(o + d * 0.3, d, 0.85, 70.0)
+		"railpocket":
+			_store_cam_along(mouth - d * 0.22, Vector2(-d.y, d.x), 0.42, 9.0)
+		"chaselow":
+			_store_cam_along(o + d * 0.12, d, 0.42, 6.0)
+		"pockettop":
+			_store_cam_along(mouth - d * 0.06, d, 0.4, 66.0)
+		"sidewide":
+			_store_cam_along((o + mouth) * 0.5, Vector2(d.y, -d.x), 1.35, 22.0)
+		"far":
+			_store_cam_along(o - d * 0.15, d, 1.5, 18.0)
 		_:
 			pass
+
+
+## (28 Nov 2026) Framings of a table at rest (kind "still"): the scene wide around a small table (wide), high over
+## the whole table (high), cloth-level down the table's length (rail), close on the tightest bunch of balls (cluster).
+func _store_still_cam(cam: String) -> void:
+	var sc := str(Game.get_s("scene"))
+	var cc: Array = COMBO_CAM.get(sc, [0.785, 18.0, 2.5, -0.1])
+	match cam:
+		"wide":
+			_store_cam(Vector3(0, -0.1, 0), 5.2, 9.0, float(cc[0]))
+		"high":
+			_store_cam(Vector3(0, -0.1, 0), 3.0, 52.0, float(cc[0]))
+		"rail":
+			# along the table's length toward the middle of the balls, low over the cloth
+			var sum_b := Vector2.ZERO
+			var n_b := 0
+			for i in game.sim.n:
+				if int(game.sim.num[i]) != 0 and int(game.sim.pocket_of[i]) == -1:
+					sum_b += game.sim.pos[i]
+					n_b += 1
+			var mid_b := sum_b / maxf(n_b, 1)
+			_store_cam_along(mid_b, Vector2(1, 0) if mid_b.x >= 0.0 else Vector2(-1, 0), 1.05, 4.0)
+		"corner":
+			_store_cam_along(Vector2.ZERO, Vector2(1.0, 0.5).normalized(), 2.3, 14.0)
+		"across":
+			var sum_a := Vector2.ZERO
+			var n_a := 0
+			for i in game.sim.n:
+				if int(game.sim.num[i]) != 0 and int(game.sim.pocket_of[i]) == -1:
+					sum_a += game.sim.pos[i]
+					n_a += 1
+			var mid_a := sum_a / maxf(n_a, 1)
+			_store_cam_along(mid_a, Vector2(0, 1) if mid_a.y >= 0.0 else Vector2(0, -1), 0.5, 5.0)
+		"orbithigh":
+			_store_cam(Vector3(0, -0.1, 0), 4.2, 30.0, float(cc[0]))
+		"legs":
+			# the table's side, cloth to floor: its legs and body (the stick out of the picture: the game shows it again
+			# every frame, so the camera stops seeing it instead)
+			for vi in game.cue_view.find_children("*", "VisualInstance3D", true, false):
+				(vi as VisualInstance3D).layers = 0
+			_store_cam_along(Vector2.ZERO, Vector2(0, 1), 3.4, 2.0, -0.35)
+		"headon":
+			_store_cam_along(Vector2.ZERO, Vector2(-1, 0), 2.7, 9.0)
+		"pocketjaw", "cornerclose":
+			var corner := Vector2(1.127, 0.543)
+			for pk in game.sim.table.pockets:
+				var m: Vector2 = pk["mid"]
+				if absf(m.x) > 1.0 and absf(m.y) > 0.3:
+					corner = m
+					break
+			if cam == "pocketjaw":
+				# from the cloth, into a corner pocket, the scene beyond
+				_store_cam_along(corner - corner.normalized() * 0.04, corner.normalized(), 0.5, 30.0)
+			else:
+				# from outside the corner: its rail, trim and pocket close
+				_store_cam_along(corner, -corner.normalized(), 0.75, 28.0)
+		"eightball":
+			var at8 := Vector2.ZERO
+			for i in game.sim.n:
+				if int(game.sim.num[i]) == 8 and int(game.sim.pocket_of[i]) == -1:
+					at8 = game.sim.pos[i]
+			var look8 := at8.normalized() if at8.length() > 0.05 else Vector2(1, 0)
+			_store_cam_along(at8, look8, 0.35, 10.0)
+		"cluster":
+			var sim := game.sim
+			var best := -1
+			var best_n := -1
+			for i in sim.n:
+				if int(sim.num[i]) == 0 or int(sim.pocket_of[i]) != -1:
+					continue
+				var nb := 0
+				for j in sim.n:
+					if j != i and int(sim.num[j]) != 0 and int(sim.pocket_of[j]) == -1 and sim.pos[i].distance_to(sim.pos[j]) < 0.3:
+						nb += 1
+				if nb > best_n:
+					best_n = nb
+					best = i
+			var at: Vector2 = sim.pos[best] if best >= 0 else Vector2.ZERO
+			var look := at.normalized() if at.length() > 0.05 else Vector2(1, 0)
+			_store_cam_along(at, look, 0.4, 12.0)
+		_:
+			_store_cam(Vector3(0, float(cc[3]), 0), float(cc[2]), float(cc[1]), float(cc[0]))
 
 
 ## The break from a match against the CPU: the rack bursting, the buttons showing.
@@ -2156,6 +2366,12 @@ func _store_action_break(dir: String, name: String, cam: String) -> void:
 	game.fire(0.0, 0.95, Vector2.ZERO, 0.0)
 	if cam == "low":
 		_store_cam(Vector3(foot.x - 0.05, 0.02, foot.y), 1.15, 15.0, 0.9)
+	elif cam == "rackside":
+		# (28 Nov 2026) low beside the rack, the moment it starts to burst
+		_store_cam_along(foot, Vector2(0, 1), 0.75, 9.0)
+	elif cam == "topbreak":
+		# (28 Nov 2026) high over the foot of the table as the rack bursts
+		_store_cam_along(foot - Vector2(0.3, 0.0), Vector2(0, 1), 1.55, 72.0)
 	else:
 		_store_cam(Vector3(0.2, -0.05, 0), 2.2, 30.0, -0.5)
 	var t0 := Time.get_ticks_msec()
@@ -2165,7 +2381,7 @@ func _store_action_break(dir: String, name: String, cam: String) -> void:
 		for i in sim.n:
 			if sim.num[i] != 0 and sim.pos[i].distance_to(start_pos[i]) > 0.16:
 				moved += 1
-		if moved >= 11:
+		if moved >= (4 if cam == "rackside" else 11):
 			break
 	game.process_mode = Node.PROCESS_MODE_DISABLED
 	await _wait(0.5)
@@ -4585,8 +4801,11 @@ func _tour_step(dir: String, s: String) -> void:
 				var shots := 0
 				var seen: Array = []
 				var t0 := Time.get_ticks_msec()
+				var guide_seen := false      # 28 Nov 2026: the tutorial draws no aim guide of its own (it had the ghost ball)
 				while tut and is_instance_valid(tut) and tut.get_node_or_null("TutorialEnd") == null and Time.get_ticks_msec() - t0 < (14400000 if movie else 900000) and shots < 30:
 					await _wait(0.2)
+					if game != null and not bool(game.get("_warming")) and (game.guide_override >= 0 or int(game.aim_guide.assist) != int(Game.get_s("aim_guide"))):
+						guide_seen = true
 					if tut.get("_busy") or game.state == PoolGame.State.ROLLING:
 						continue
 					var id := tut.current()
@@ -4657,6 +4876,7 @@ func _tour_step(dir: String, s: String) -> void:
 								game.fast_forward()
 				var end_n: Node = tut.get_node_or_null("TutorialEnd") if tut and is_instance_valid(tut) else null
 				res.append(["version %d (%s): every objective met in turn, %d shots" % [v, Tutorial.VERSIONS[v]["name"], shots], end_n != null and Game.tutorial_done()])
+				res.append(["version %d: no aim guide of its own, the cue alone shows the aim (Settings -> Aim guide: %d)" % [v, int(Game.get_s("aim_guide"))], not guide_seen])
 				await _wait(0.8)
 				await _shot(dir, "tutorial_v%d_end" % v)
 				if end_n:

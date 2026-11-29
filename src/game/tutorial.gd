@@ -109,8 +109,7 @@ func _ready() -> void:
 		_marks = true
 	game.state_changed.connect(_on_state)
 	game.shot_fired.connect(_on_shot)
-	game.guide_override = 2          # the ghost ball: where the cue ball must touch
-	game.call("_apply_assist")
+	# no aim guide of its own (it drew the ghost ball): the cue alone shows the aim, as in a match (Randy, 28 Nov 2026)
 	_begin_step.call_deferred()
 
 
@@ -431,12 +430,10 @@ func _begin_step() -> void:
 	_point()
 
 
-## Version 3: the shot is shown first. The cue turns to the right line with the full prediction drawn, (for spin)
+## Version 3: the shot is shown first. The cue turns to the right line (no guide line: 28 Nov 2026), (for spin)
 ## the dot moves low on the white ball, then the player gets the cue back.
 func _demo(id: String) -> void:
 	_say(L.t("Watch: this is the shot."))
-	game.guide_override = 3
-	game.call("_apply_assist")
 	var from := _target_yaw + 0.5
 	var tw := create_tween()
 	tw.tween_method(func(y: float): game.control.yaw = y, from, _target_yaw, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -457,8 +454,6 @@ func _demo(id: String) -> void:
 	var pad2: Control = hud.get("_spin")
 	if pad2:
 		pad2.call("set_spin", Vector2.ZERO)
-	game.guide_override = 2
-	game.call("_apply_assist")
 	_say(L.t("Your turn: do the same."))
 	# then the how-to line again, so the player still has it while trying
 	var at_step := step

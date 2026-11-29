@@ -54,8 +54,11 @@ def main():
     numbers = [int(n) for b in kept for n in re.findall(r"(?m)^\[preset\.(\d+)\]$", b)]
     n = max(numbers) + 1 if numbers else 0
 
-    # v1.1.15: EB_STORE=1 makes the App Store version (export feature "store": no debug menu, no developer options)
-    features = "store" if os.environ.get("EB_STORE", "") == "1" else ""
+    # v1.1.15: EB_STORE=1 makes the App Store version (export feature "store": no debug menu, no developer options);
+    # EB_ADPREVIEW=1 the advert preview (export feature "adpreview": sample adverts at every advert moment; never for
+    # the store, and with the debug menu unless EB_STORE is set too)
+    feats = [f for f, var in (("store", "EB_STORE"), ("adpreview", "EB_ADPREVIEW")) if os.environ.get(var, "") == "1"]
+    features = ",".join(feats)
     ios = f"""[preset.{n}]
 
 name="iOS"

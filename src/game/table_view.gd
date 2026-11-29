@@ -21,6 +21,7 @@ static var _felt_shaders := {}   # cloth pattern number -> its own copy of the c
 
 var _felt_mat: ShaderMaterial
 var _liner_mat: StandardMaterial3D
+var _cushion_ends: Mesh            # the cushions' ends inside the pockets (drawn with the pocket cups)
 var _built: Array[Node] = []
 var _built_key := ""       # what the table now standing was built from (an identical request is not rebuilt)
 
@@ -176,6 +177,8 @@ func _build_cushions() -> void:
 	var smooth := [false, true, true, true, false, false]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var caps := SurfaceTool.new()
+	caps.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for rc in geom.rail_chains:
 		var chain: PackedVector2Array = rc["chain"]
 		var out: Vector2 = rc["out"]
@@ -220,7 +223,9 @@ func _build_cushions() -> void:
 				var v11: Vector3 = at.call(k + 1, prof[i2])
 				_tri(st, [v00, v10, v11], [na, na, nb], fa)
 				_tri(st, [v00, v11, v01], [na, nb, nb], fa)
-		# the two ends (inside the pockets): the profile itself
+		# the two ends (inside the pockets): the profile itself. They are drawn in the pocket's leather with the
+		# pocket cups (28 Nov 2026: in cloth, the cloth's pattern - worked out flat on the table - ran down these
+		# upright ends as a pink or green streak at each throat)
 		for e in [0, nseg]:
 			var along := (chain[1] - chain[0]).normalized() if e == 0 else (chain[nseg] - chain[nseg - 1]).normalized()
 			var cap_n := Vector3(-along.x, 0.0, -along.y) if e == 0 else Vector3(along.x, 0.0, along.y)
@@ -228,12 +233,13 @@ func _build_cushions() -> void:
 			for pp in prof:
 				ring.append(at.call(e, pp))
 			for i in range(1, ring.size() - 1):
-				_tri(st, [ring[0], ring[i], ring[i + 1]], [cap_n, cap_n, cap_n], cap_n)
+				_tri(caps, [ring[0], ring[i], ring[i + 1]], [cap_n, cap_n, cap_n], cap_n)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = _felt_material(0.9)
 	mi.name = "Cushions"
 	_keep(mi)
+	_cushion_ends = caps.commit()
 
 
 ## The outward normal of profile edge i -> i2 (in profile coordinates: x = back from the nose, y = up).
@@ -311,7 +317,9 @@ func _build_frame() -> void:
 	for pk in geom.pockets:
 		var cut := CSGCylinder3D.new()
 		cut.operation = CSGShape3D.OPERATION_SUBTRACTION
-		cut.radius = float(pk["hole_r"])
+		# as wide as the cut through the rail above it (28 Nov 2026: at hole_r it left a 6 mm ledge of the body's top
+		# that showed at each pocket's throat, beside the cushion's end, as a pink sliver on the Galaxy table)
+		cut.radius = float(pk["hole_r"]) + 0.006
 		cut.height = SKIRT_DEPTH * 0.5 + 0.01
 		cut.sides = 32
 		cut.material = _liner()
@@ -357,9 +365,11 @@ func _liner() -> StandardMaterial3D:
 
 func _build_pockets() -> void:
 	var leather := _liner()
-	var rim := _part("trim", std_mat(Color("d9dde3"), 0.15, 1.0))
+	# satin chrome: a mirror-flat band only showed the dark sky and read as a bigger hole
+	var chrome := _part("trim", std_mat(Color("d9dde3"), 0.32, 1.0))
 	var cups: Array = []
-	var rims: Array = []
+	var trims: Array = []
+	var liners: Array = []
 	for pk in geom.pockets:
 		var h: Vector2 = pk["hole"]
 		var r := float(pk["hole_r"])
@@ -370,95 +380,181 @@ func _build_pockets() -> void:
 		cm.cap_top = false
 		cm.radial_segments = 32
 		cups.append([cm, Transform3D(Basis(), Vector3(h.x, -0.055, h.y))])
-		rims.append([_rim_arc(pk, r), Transform3D(Basis(), Vector3(0, rail_height + 0.001, 0))])
+		var meshes := _pocket_trim(pk)
+		trims.append([meshes[0], Transform3D()])
+		liners.append([meshes[1], Transform3D()])
 	# both keep their shadows: together they are what makes the inside of a pocket dark
-	_keep_merged(cups, leather, true, "PocketCups")
-	_keep_merged(rims, rim, true, "PocketRims")
+	if _cushion_ends != null:
+		liners.append([_cushion_ends, Transform3D()])
+	_keep_merged(cups + liners, leather, true, "PocketCups")
+	_keep_merged(trims, chrome, true, "PocketTrims")
 
 
-## The metal rim of a pocket: only the part of the circle that has rail (or cushion) under it. The part facing
-## the table, over the open mouth between the jaws, is left out, so no ring hangs in the air above the hole.
-func _rim_arc(pk: Dictionary, r: float) -> ArrayMesh:
+## How far the trim band reaches out from the pocket's edge: past the point where each cushion's end face meets the
+## rail's inner edge (1.7 cm on a corner pocket, 2.5 cm on a side pocket), so the corner between a cushion's end,
+## the rail and the hole is covered.
+const TRIM_WIDTH := 0.027
+const TRIM_LIFT := 0.0024            # the top of the trim's crown above the rail's top
+const TRIM_CROWN := 0.0012
+
+
+## A pocket's trim, as on a real table (28 Nov 2026, Randy: "trimmed better like perfectly like an actual pool table",
+## "the side pockets should be different from the corner pockets"): a flat chrome band on the rail round the back of
+## the pocket, its inner edge rounded over the pocket's rim. Its two ends are cut along the end faces of the cushions
+## at the throats, so each cushion meets it flush: no gap, no overlap. Where the rail's straight inner edge leaves a
+## corner open between a cushion's end and the hole, the trim fills it down to the bed. A corner pocket's trim wraps
+## round the corner (about three quarters of a circle); a side pocket's is a half circle on the long rail.
+## (Until then: a round tube on a circle, cut where samples left the rail: it ran onto the cushions, then left gaps.)
+## Returns [the chrome mesh, the leather wall below it inside the pocket], both in table coordinates.
+func _pocket_trim(pk: Dictionary) -> Array:
 	var h: Vector2 = pk["hole"]
-	var axis: Vector2 = pk["axis"]
-	var mid: Vector2 = pk["mid"]
-	var p1: Vector2 = pk["p1"]
-	var p2: Vector2 = pk["p2"]
-	var t1: Vector2 = pk["t1"]
-	var t2: Vector2 = pk["t2"]
-	# the open mouth: between the jaw facings, carried on a little past the throat into the hole
-	var mouth := PackedVector2Array([p1, t1 + (t1 - p1).normalized() * 0.008, t2 + (t2 - p2).normalized() * 0.008, p2])
-	var rc := r + 0.010           # the middle of the tube
-	var tube := 0.006
-	var n := 96
-	var solid: Array = []
+	var r_in := float(pk["hole_r"]) + 0.001
+	var r_out := r_in + TRIM_WIDTH
+	var y_top := rail_height + TRIM_LIFT
+	# the cuts: each cushion's end face is the line through its throat square to its jaw facing; the trim is on the far
+	# side of it from the cushion (0.4 mm into the cushion, so no seam can show)
+	var cuts: Array = []
+	for k in [["p1", "t1", "t2"], ["p2", "t2", "t1"]]:
+		var p: Vector2 = pk[k[0]]
+		var t: Vector2 = pk[k[1]]
+		var other: Vector2 = pk[k[2]]
+		var into := (t - p).normalized()             # along the facing, into the pocket
+		var along := Vector2(-into.y, into.x)        # along the cut, away from the mouth
+		if along.dot(t - other) < 0.0:
+			along = -along
+		cuts.append({"at": t - into * 0.0004, "into": into, "along": along})
+	# how far out the trim reaches in direction d (r_in or less: no trim there), and what bounds it
+	var reach := func(d: Vector2) -> Array:
+		var rmax := r_out
+		var by := -1
+		for ci in cuts.size():
+			var c: Dictionary = cuts[ci]
+			var dn: float = d.dot(c["into"] as Vector2)
+			if dn < -1e-9:
+				var lim: float = ((c["at"] as Vector2) - h).dot(c["into"] as Vector2) / dn
+				if lim < rmax:
+					rmax = lim
+					by = ci
+		return [rmax, by]
+	# the angles: an even spread, plus exactly where each cut meets the inner and the outer edge (so the ends are cut
+	# straight along the cushions and the trim comes to its corners exactly)
+	var angs: Array = []
+	var n := 192
 	for i in n:
-		var d := Vector2.from_angle(TAU * i / n)
-		var ok := true
-		for rr in [rc - tube, rc, rc + tube]:
-			var q: Vector2 = h + d * rr
-			if (q - mid).dot(axis) < 0.004 or Geometry2D.is_point_in_polygon(q, mouth):
-				ok = false
-		solid.append(ok)
-	# runs of solid samples, going round the circle (a run may wrap past sample 0)
-	var start := solid.find(false)
+		angs.append(TAU * i / n)
+	for c in cuts:
+		var w: Vector2 = (c["at"] as Vector2) - h
+		var bb: float = w.dot(c["along"] as Vector2)
+		for rho: float in [r_in, r_out]:
+			var disc: float = bb * bb - (w.length_squared() - rho * rho)
+			if disc < 0.0:
+				continue
+			for s: float in [-bb + sqrt(disc), -bb - sqrt(disc)]:
+				var q: Vector2 = w + (c["along"] as Vector2) * s
+				angs.append(fposmod(q.angle(), TAU))
+	angs.sort()
+	var samples: Array = []          # [angle, direction, reach, bounded by]
+	for ang in angs:
+		var d := Vector2.from_angle(ang)
+		var rr: Array = reach.call(d)
+		samples.append([ang, d, rr[0], rr[1]])
+	# the run of directions that have trim (one run; start the walk at one that has none, so it never wraps)
+	var m := samples.size()
+	var start := -1
+	for i in m:
+		if float(samples[i][2]) < r_in - 1e-6:
+			start = i
+			break
+	var run: Array = []
 	if start < 0:
-		start = 0
-	var runs: Array = []
-	var cur: Array = []
-	for k in n + 1:
-		var i := (start + k) % n
-		if solid[i] and k < n:
-			cur.append(i)
-		elif not cur.is_empty():
-			runs.append(cur)
-			cur = []
-	if solid.find(false) < 0:
-		runs = [range(n + 1)]          # nothing open (never for a real pocket): the whole ring
+		run = samples.duplicate()
+		run.append(samples[0])
+	else:
+		var best: Array = []
+		var cur: Array = []
+		for k in m + 1:
+			var smp: Array = samples[(start + k) % m]
+			if k < m and float(smp[2]) >= r_in - 1e-6:
+				cur.append(smp)
+			else:
+				if cur.size() > best.size():
+					best = cur
+				cur = []
+		run = best
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segs := 10
-	var flat := 0.35                   # the rim is a flattened tube, as the old ring was
-	for run in runs:
-		if run.size() < 2:
-			continue
-		var rows: Array = []
-		for idx in run:
-			var ang := TAU * float(idx) / n
-			var rad := Vector3(cos(ang), 0, sin(ang))
-			var c := Vector3(h.x, 0, h.y) + rad * rc
-			var row: Array = []
-			for j in segs + 1:
-				var ph := TAU * float(j) / segs
-				var off := rad * cos(ph) * tube + Vector3.UP * sin(ph) * tube * flat
-				var nrm := (rad * cos(ph) + Vector3.UP * sin(ph) / flat).normalized()
-				row.append([c + off, nrm])
-			rows.append(row)
-		for a in rows.size() - 1:
-			for j in segs:
-				var q00: Array = rows[a][j]
-				var q01: Array = rows[a][j + 1]
-				var q10: Array = rows[a + 1][j]
-				var q11: Array = rows[a + 1][j + 1]
-				for v in [q00, q10, q11, q00, q11, q01]:
-					st.set_normal(v[1])
-					st.add_vertex(v[0])
-		# round the two ends off with small caps
-		for e in [0, rows.size() - 1]:
-			var centre := Vector3.ZERO
-			for v in rows[e]:
-				centre += v[0]
-			centre /= float(rows[e].size())
-			var along: Vector3 = (rows[1][0][0] - rows[0][0][0]).normalized() if e == 0 else (rows[e][0][0] - rows[e - 1][0][0]).normalized()
-			var tip := centre + along * (tube * (-0.6 if e == 0 else 0.6))
-			for j in segs:
-				var va: Array = rows[e][j]
-				var vb: Array = rows[e][j + 1]
-				var tri := [tip, va[0], vb[0]] if e == 0 else [tip, vb[0], va[0]]
-				for vv in tri:
-					st.set_normal(((vv as Vector3) - centre).normalized() if vv != tip else along * (-1.0 if e == 0 else 1.0))
-					st.add_vertex(vv)
-	return st.commit()
+	var lt := SurfaceTool.new()
+	lt.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if run.size() < 2:
+		return [st.commit(), lt.commit()]
+	var y_lip := rail_height - 0.006         # the chrome turns down over the pocket's edge to here, then the leather
+	var y_floor := -0.001                    # the outer side reaches the bed where there is no rail under it
+	# the cross-section at one direction: [point, normal] from the bottom of the inner side, over the top, down the
+	# outer side
+	var section := func(smp: Array) -> Array:
+		var d: Vector2 = smp[1]
+		var rm := maxf(float(smp[2]), r_in)
+		var span := rm - r_in
+		var bi := minf(0.003, span * 0.4)        # the rounded inner edge
+		var bo := minf(0.001, span * 0.25)       # the small bevel on the outer edge
+		var by := int(smp[3])
+		var out_n := Vector3(d.x, 0.0, d.y)
+		if by >= 0:
+			var cin: Vector2 = cuts[by]["into"]
+			out_n = Vector3(-cin.x, 0.0, -cin.y)
+		var inn := Vector3(-d.x, 0.0, -d.y)
+		var P := func(u: float, y: float) -> Vector3:
+			return Vector3(h.x + d.x * u, y, h.y + d.y * u)
+		var rad := Vector3(d.x, 0.0, d.y)
+		var top: Array = [[P.call(r_in, y_lip), inn], [P.call(r_in, y_top - bi), inn],
+			[P.call(r_in + bi * 0.3, y_top - TRIM_CROWN - bi * 0.3), (inn + Vector3.UP).normalized()]]
+		# the top, gently crowned across the band (1.2 mm), so it catches the light from any side
+		var u0 := r_in + bi
+		var u1 := rm - bo
+		var wdt := maxf(u1 - u0, 1e-5)
+		for k in 5:
+			var f := float(k) / 4.0
+			var cr := TRIM_CROWN * (2.0 * f - 1.0) * (2.0 * f - 1.0)
+			var tilt := 4.0 * TRIM_CROWN * (2.0 * f - 1.0) / wdt
+			top.append([P.call(lerpf(u0, u1, f), y_top - cr), (Vector3.UP + rad * clampf(tilt, -0.6, 0.6)).normalized()])
+		top.append([P.call(rm, y_top - TRIM_CROWN - bo), (out_n + Vector3.UP).normalized()])
+		top.append([P.call(rm, y_floor), out_n])
+		return top
+	var secs: Array = []
+	for smp in run:
+		secs.append(section.call(smp))
+	for a in secs.size() - 1:
+		var s0: Array = secs[a]
+		var s1: Array = secs[a + 1]
+		for i in s0.size() - 1:
+			var v00: Array = s0[i]
+			var v01: Array = s0[i + 1]
+			var v10: Array = s1[i]
+			var v11: Array = s1[i + 1]
+			var face := ((v00[1] as Vector3) + (v01[1] as Vector3) + (v10[1] as Vector3) + (v11[1] as Vector3)).normalized()
+			_tri(st, [v00[0], v10[0], v11[0]], [v00[1], v10[1], v11[1]], face)
+			_tri(st, [v00[0], v11[0], v01[0]], [v00[1], v11[1], v01[1]], face)
+		# the leather below the chrome lip, inside the pocket
+		var d0: Vector2 = run[a][1]
+		var d1: Vector2 = run[a + 1][1]
+		var l00 := Vector3(h.x + d0.x * r_in, y_lip, h.y + d0.y * r_in)
+		var l10 := Vector3(h.x + d1.x * r_in, y_lip, h.y + d1.y * r_in)
+		var l01 := Vector3(l00.x, -0.02, l00.z)
+		var l11 := Vector3(l10.x, -0.02, l10.z)
+		var ln := Vector3(-(d0.x + d1.x), 0.0, -(d0.y + d1.y)).normalized()
+		_tri(lt, [l00, l10, l11], [ln, ln, ln], ln)
+		_tri(lt, [l00, l11, l01], [ln, ln, ln], ln)
+	# the two ends: where the band narrows to nothing at a cut, the section is a point; close any sliver left
+	for e in [0, secs.size() - 1]:
+		var sec: Array = secs[e]
+		var ring: Array = []
+		for v in sec:
+			ring.append(v[0])
+		var dd: Vector2 = run[e][1]
+		var en := Vector3(dd.y, 0.0, -dd.x) * (-1.0 if e == 0 else 1.0)
+		for i in range(1, ring.size() - 1):
+			_tri(st, [ring[0], ring[i], ring[i + 1]], [en, en, en], en)
+	return [st.commit(), lt.commit()]
 
 
 func _build_diamonds() -> void:
