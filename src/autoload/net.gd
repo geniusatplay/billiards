@@ -422,6 +422,12 @@ var social_way := ""              # how the last sign-in went: "sheet" (Google's
 var signin_plugin: Object = null  # (tests: a stand-in for the EmeraldAR plugin's sign-in calls)
 ## 26 Nov 2026, Randy: "ok scrap facebook login for now" - the game doesn't offer it even if the server has it on.
 var facebook_on := false
+## 29 Nov 2026, Randy: "make it so it auto signs in with apple or google play... No manual email or authority sign in
+## other then this": no Google / Facebook / Apple sign-in pages either, whatever the server has on. The only way in is
+## the phone's game account (platform_sign_in below); the account screen has no email or password fields any more.
+## (social_sign_in, sign_up and log_in stay for the server's sake and the tests' quick accounts; nothing in the
+## game's screens calls them.)
+var web_sign_ins := false
 var platforms := {}               # {"playgames": bool, "gamecenter": bool}: the automatic sign-ins the server has on
 var name_suggestion := ""         # the username the server suggested after a new automatic sign-in
 var platform_plugin: Object = null  # (tests: a stand-in for the plugin's platform sign-in calls)
@@ -445,6 +451,9 @@ func fetch_providers() -> Dictionary:
 ## (ios / store: 1 or 0 to test as if on an iPhone / the store version; -1 = as this phone is)
 func offered_providers(ios_flag := -1, store_flag := -1) -> Array:
 	var out := []
+	if not web_sign_ins:
+		return out
+
 	var ios := _ios() if ios_flag < 0 else ios_flag == 1
 	var store := (not Game.dev_tools()) if store_flag < 0 else store_flag == 1
 	var apple: bool = ios and providers.get("apple", false) == true

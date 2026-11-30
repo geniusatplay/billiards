@@ -687,13 +687,10 @@ class OnlineScreen extends Screen:
 			else:
 				_search())
 		if not Net.signed_in():
-			if Net.platform_ready():
-				# 26 Nov 2026: the phone's game account, as at launch ("Continue with Google Play Games")
-				_find.text = L.t("Continue with %s") % Net.provider_name(Net.platform())
-				_find.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # (translated, with the name in it)
-			else:
-				_status.text = "Create an account or log in to play online."
-				_find.text = "Create account or log in"
+			# 26 Nov 2026: the phone's game account, as at launch ("Continue with Google Play Games"); since 29 Nov the
+			# only way in (Randy: no email or other sign-in)
+			_find.text = L.t("Continue with %s") % AccountScreen.platform_name()
+			_find.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # (translated, with the name in it)
 		body.add_child(_find)
 		_build_ready_up()
 		var gap2 := Control.new()
@@ -772,20 +769,25 @@ class OnlineScreen extends Screen:
 		_status.text = text
 
 	## 26 Nov 2026: Play Online before the phone's game account has signed in (none at launch, or the player said
-	## no): the phone's own sign-in (Google Play Games / Game Center), then the username for a new account. The
-	## account screen (email, Google, Apple) only on a phone without a game account, or when that sign-in fails.
+	## no): the phone's own sign-in (Google Play Games / Game Center), then the username for a new account.
+	## 29 Nov 2026: the only way in (no email or other sign-in): when it doesn't work, the reason is said here.
 	var _signing := false
 
 	func _sign_in_first() -> void:
 		if _signing:
 			return
-		if not Net.platform_ready():
-			router.call("go", "account")
-			return
 		_signing = true
 		_find.disabled = true
 		_say("Signing in…")
-		var r: Dictionary = await Net.platform_sign_in(true)
+		if not Net.platform_ready():
+			await Net.fetch_providers()       # (the server's list may not have come yet, e.g. no internet at launch)
+		var r: Dictionary
+		if Net.platform_ready():
+			r = await Net.platform_sign_in(true)
+		elif Net.platforms.is_empty():
+			r = {"ok": false, "error": "offline"}
+		else:
+			r = {"ok": false, "error": "off" if Net.platform() != "" else "none"}
 		if not is_inside_tree():
 			return
 		_signing = false
@@ -795,7 +797,7 @@ class OnlineScreen extends Screen:
 		elif str(r.get("error", "")) == "cancelled":
 			_say("Play 8-ball against another player.")    # (said no: the button is still there)
 		else:
-			router.call("go", "account")     # (no game account on the phone after all, or it failed: the other ways in)
+			_say(AccountScreen.why(r))     # (no game account on the phone, no internet, ...: the button stays)
 
 	func _search(resume := false) -> void:
 		_searching = true
@@ -839,7 +841,7 @@ class OnlineScreen extends Screen:
 				router.call("go", "account_name")       # (a moderator took the username away)
 				return
 			if not r.get("ok", false):
-				return _failed()
+				return _failed(r)
 			if r.has("match"):
 				var m := NetMatch.from_reply(r)
 				Net.add_child(m)
@@ -981,7 +983,9 @@ class OnlineScreen extends Screen:
 		_find.visible = true
 		_row.visible = true
 
-	func _failed() -> void:
+	## The search stopped. `r`: the server's reply when it answered "no" (29 Nov 2026, Randy's iPhone: an answer the
+	## phone didn't know read "check your internet" although the server had answered); {} = no answer at all.
+	func _failed(r: Dictionary = {}) -> void:
 		_searching = false
 		Analytics.matchmaking_result("error")
 		_note = ""
@@ -989,7 +993,10 @@ class OnlineScreen extends Screen:
 			_world_b.disabled = false
 		if is_inside_tree():
 			_find.text = "Find a match"
-			_say("The game server cannot be reached. Check your internet connection and try again.")
+			if str(r.get("error", "offline")) in ["offline", "bad reply", ""]:
+				_say("The game server cannot be reached. Check your internet connection and try again.")
+			else:
+				_say("Something went wrong on the game server. Please try again in a moment.")
 
 	func _cancel() -> void:
 		if _searching:

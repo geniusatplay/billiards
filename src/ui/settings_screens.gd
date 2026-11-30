@@ -92,13 +92,13 @@ static func account_card(parent: Control, router: Node) -> void:
 	buttons.add_theme_constant_override("v_separation", 12)
 	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if not Net.signed_in():
+		# 29 Nov 2026 (Randy: only Apple / Google Play sign-in, no email): the phone's game account, one tap
 		acc.add_child(UIKit.label("Not signed in", "MutedLabel"))
-		var make := UIKit.button("Create account", "PrimaryButton", "user", 360)
-		make.pressed.connect(func(): router.call("go", "account"))
+		var make := UIKit.button(L.t("Continue with %s") % AccountScreen.platform_name(), "PrimaryButton", "user", 420)
+		make.name = "SettingsSignIn"
+		make.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # (translated, with the name in it)
+		make.pressed.connect(func(): router.call("go", "account_go"))
 		buttons.add_child(make)
-		var login := UIKit.button("Log in", "", "", 300)
-		login.pressed.connect(func(): router.call("go", "account_login"))
-		buttons.add_child(login)
 		acc.add_child(buttons)
 		return
 	# 24 Nov 2026: the username (what other players see), changed here
@@ -149,7 +149,8 @@ static func account_card(parent: Control, router: Node) -> void:
 	# deleting asks for the password once more, right here
 	var box := UIKit.vbox(10)
 	box.visible = false
-	var social := Net.provider() != ""        # (made with Google, Facebook or Apple: no password, one more tap)
+	var social := Net.provider() != ""        # (Game Center / Google Play Games: no password, one more tap; only an
+	                                          # email account from before 29 Nov 2026 asks for its password)
 	var note := UIKit.label("This deletes your account and its progress for good." if social else "This deletes your account and its progress for good. Enter your password to confirm.", "SmallLabel")
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(note)
