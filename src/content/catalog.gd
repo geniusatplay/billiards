@@ -12,6 +12,10 @@ const CUES := Cues.LIST
 ## "rail" / "body" / "leg" / "trim" (painted like a cue slot, see cues.gd: the pattern size is the 7th number);
 ## "legs": classic, block, slab, pedestal, crystal, tech or hover; "led": strength of the light strip.
 ## Every table has the same height, playing area, cushions and pockets: the styles are looks only.
+## 30 Nov 2026 (Randy: "if we need more unlocks, you can design more super fancy exotic tables"): scenes left the
+## packages, so twelve new tables keep one reward per level (26 per rarity): Copper Patina, Royal Velvet, Tiger Maple
+## (common), Jade Temple, Checkmate, Grand Prix (uncommon), Runestone, Phoenix (rare), Serpent Scale, Aurora Borealis
+## (epic), Solar Crown, Quantum Circuit (legendary), with four new cloths (felt.gdshader 8-11).
 const TABLES := [
 	{"id": "emerald", "name": "Emerald Classic", "rarity": 0, "felt": Color("0f6b4f"), "wood": Color("2a160d"), "skirt": Color("15100c"), "accent": Color("2be7a5")},
 	# common
@@ -20,6 +24,12 @@ const TABLES := [
 	{"id": "slate", "name": "Graphite", "rarity": 1, "felt": Color("38424f"), "wood": Color("3a3a40"), "skirt": Color("18181c"), "accent": Color("eaf2ff")},
 	{"id": "tournament", "name": "Tournament Blue", "rarity": 1, "felt": Color("17509a"), "accent": Color("ffffff"), "legs": "block",
 		"rail": [0, "101114", "", 0.2, 0.25], "body": [0, "0a0a0c", "", 0.2, 0.35], "leg": [0, "101114", "", 0.2, 0.3], "trim": [0, "c8ccd4", "", 1.0, 0.18]},
+	{"id": "copper", "name": "Copper Patina", "rarity": 1, "felt": Color("0f4842"), "accent": Color("f0a868"), "legs": "block", "led": 1.2,
+		"rail": [0, "b8733a", "", 1.0, 0.3], "body": [8, "3f8f7a", "1c4a40", 0.25, 0.45, 0.0, 0.14], "leg": [0, "a8662f", "", 1.0, 0.32], "trim": [0, "f0b878", "", 1.0, 0.2]},
+	{"id": "velvet", "name": "Royal Velvet", "rarity": 1, "felt": Color("221f62"), "felt_fx": 5, "accent": Color("ffd060"),
+		"rail": [0, "140c18", "", 0.15, 0.12], "body": [2, "1c1024", "c9963a", 0.4, 0.2, 0.0, 0.1], "leg": [0, "140c18", "", 0.15, 0.15], "trim": [0, "c9963a", "", 1.0, 0.22]},
+	{"id": "tiger", "name": "Tiger Maple", "rarity": 1, "felt": Color("24481f"), "accent": Color("ffb347"),
+		"rail": [18, "d38c36", "4a1e08", 0.0, 0.22, 0.0, 0.14], "body": [18, "b8742a", "3a1606", 0.0, 0.28, 0.0, 0.14], "leg": [18, "d38c36", "4a1e08", 0.0, 0.22, 0.0, 0.14], "trim": [0, "2a1608", "", 0.0, 0.35]},
 	# uncommon
 	{"id": "violet", "name": "Vortex Violet", "rarity": 2, "felt": Color("4b2a7a"), "wood": Color("161320"), "skirt": Color("0c0a12"), "accent": Color("b388ff")},
 	{"id": "walnut", "name": "Walnut Heritage", "rarity": 2, "felt": Color("0b4a2c"), "felt_fx": 5, "accent": Color("ffc857"), "led": 1.2,
@@ -28,6 +38,12 @@ const TABLES := [
 		"rail": [0, "e9edf2", "", 0.0, 0.15], "body": [0, "cfd6de", "", 0.0, 0.2], "leg": [0, "e9edf2", "", 0.0, 0.18], "trim": [0, "c8ccd4", "", 1.0, 0.18]},
 	{"id": "sakura", "name": "Sakura", "rarity": 2, "felt": Color("a8405f"), "felt_fx": 5, "accent": Color("ff9ac0"),
 		"rail": [0, "f4eef0", "", 0.0, 0.15], "body": [0, "e8c6d2", "", 0.0, 0.2], "leg": [0, "f4eef0", "", 0.0, 0.18], "trim": [0, "e0a08a", "", 1.0, 0.2]},
+	{"id": "jade", "name": "Jade Temple", "rarity": 2, "felt": Color("0a463a"), "felt_fx": 5, "accent": Color("6fe0b0"), "legs": "pedestal", "led": 1.4,
+		"rail": [8, "2c8a62", "06261a", 0.0, 0.08, 0.0, 0.1], "body": [8, "1f6a4c", "041c12", 0.0, 0.1, 0.0, 0.1], "leg": [8, "2c8a62", "06261a", 0.0, 0.08, 0.0, 0.1], "trim": [0, "c9963a", "", 1.0, 0.22]},
+	{"id": "checkmate", "name": "Checkmate", "rarity": 2, "felt": Color("2a2e36"), "accent": Color("ffffff"), "legs": "block",
+		"rail": [13, "f0f0f0", "121316", 0.0, 0.15, 0.0, 0.08], "body": [0, "0c0c0e", "", 0.1, 0.2], "leg": [13, "f0f0f0", "121316", 0.0, 0.15, 0.0, 0.08], "trim": [0, "c8ccd4", "", 1.0, 0.18]},
+	{"id": "grandprix", "name": "Grand Prix", "rarity": 2, "felt": Color("17306a"), "accent": Color("ff3b3b"), "legs": "tech", "led": 1.6,
+		"rail": [0, "c81e28", "", 0.55, 0.16], "body": [2, "f0f0f0", "c81e28", 0.3, 0.2, 0.0, 0.08], "leg": [0, "2a2c32", "", 1.0, 0.25], "trim": [0, "f0f0f0", "", 1.0, 0.15]},
 	# rare
 	{"id": "carbon", "name": "Carbon", "rarity": 3, "felt": Color("46505c"), "accent": Color("2be7a5"), "legs": "tech", "led": 2.6,
 		"rail": [7, "2a2c32", "", 0.35, 0.25, 0.0, 0.12], "body": [7, "1e2026", "", 0.35, 0.3, 0.0, 0.12], "leg": [0, "4a4e58", "", 1.0, 0.28], "trim": [0, "2be7a5", "", 1.0, 0.2]},
@@ -37,6 +53,10 @@ const TABLES := [
 		"rail": [0, "d4a23a", "", 1.0, 0.2], "body": [0, "1a1410", "", 0.2, 0.3], "leg": [0, "d4a23a", "", 1.0, 0.22], "trim": [0, "fff0c0", "", 1.0, 0.15]},
 	{"id": "neon", "name": "Neon Arcade", "rarity": 3, "felt": Color("2a1a4a"), "felt_fx": 2, "felt2": Color("ff2bd6"), "accent": Color("ff2bd6"), "legs": "tech", "led": 2.6,
 		"rail": [0, "0a0c12", "", 0.3, 0.2], "body": [2, "07080c", "29e6ff", 0.3, 0.3, 0.45, 0.16], "leg": [16, "29e6ff", "", 0.0, 0.3, 0.6], "trim": [16, "29e6ff", "", 0.0, 0.2, 0.9]},
+	{"id": "runestone", "name": "Runestone", "rarity": 3, "felt": Color("26384a"), "felt_fx": 5, "accent": Color("5ad0ff"), "legs": "block", "led": 2.2,
+		"rail": [12, "3c3e46", "5ad0ff", 0.0, 0.6, 0.9, 0.1], "body": [12, "2a2c34", "5ad0ff", 0.0, 0.65, 0.7, 0.1], "leg": [12, "3c3e46", "5ad0ff", 0.0, 0.6, 0.9, 0.1], "trim": [16, "5ad0ff", "", 0.0, 0.2, 0.9]},
+	{"id": "phoenix", "name": "Phoenix", "rarity": 3, "felt": Color("440c16"), "felt_fx": 3, "felt2": Color("9a3416"), "accent": Color("ffb020"), "legs": "tech", "led": 2.2,
+		"rail": [0, "d4a23a", "", 1.0, 0.2], "body": [14, "7a1404", "ffb030", 0.2, 0.35, 1.0, 0.12], "leg": [0, "d4a23a", "", 1.0, 0.22], "trim": [16, "ff8a1a", "", 0.0, 0.2, 1.2]},
 	# epic
 	{"id": "ice", "name": "Ice Crystal", "rarity": 4, "felt": Color("2a6686"), "felt_fx": 6, "felt2": Color("cfefff"), "accent": Color("9fe0ff"), "legs": "crystal", "led": 2.6,
 		"rail": [9, "9fd8ff", "e8f8ff", 0.0, 0.05, 0.7, 0.1], "body": [9, "6fb8e8", "e8f8ff", 0.0, 0.05, 0.6, 0.1], "leg": [9, "9fd8ff", "e8f8ff", 0.0, 0.05, 0.9, 0.1], "trim": [0, "c8ccd4", "", 1.0, 0.18]},
@@ -46,6 +66,10 @@ const TABLES := [
 		"rail": [8, "0a3a4a", "19c8c0", 0.2, 0.15, 0.0, 0.12], "body": [4, "0a2a3a", "19c8c0", 0.3, 0.3, 0.2, 0.08], "leg": [4, "0a2a3a", "19c8c0", 0.3, 0.3, 0.2, 0.08], "trim": [0, "e8b090", "", 1.0, 0.2]},
 	{"id": "holo", "name": "Holo Chrome", "rarity": 4, "felt": Color("3a3a5a"), "accent": Color("ffffff"), "legs": "slab", "led": 2.6,
 		"rail": [11, "e8ecf4", "", 0.9, 0.14, 0.3, 0.15], "body": [0, "9aa2b0", "", 1.0, 0.12], "leg": [11, "e8ecf4", "", 0.9, 0.14, 0.3, 0.15], "trim": [0, "ffffff", "", 1.0, 0.1]},
+	{"id": "serpent", "name": "Serpent Scale", "rarity": 4, "felt": Color("0a3a22"), "felt_fx": 10, "felt2": Color("7dff8a"), "accent": Color("7dff8a"), "legs": "crystal", "led": 2.6,
+		"rail": [4, "1a6a3a", "d4c040", 0.5, 0.25, 0.4, 0.08], "body": [4, "0a3a20", "7dff8a", 0.5, 0.3, 0.5, 0.08], "leg": [9, "3aa060", "e8ffe8", 0.0, 0.05, 0.7, 0.1], "trim": [0, "c9963a", "", 1.0, 0.22]},
+	{"id": "aurora", "name": "Aurora Borealis", "rarity": 4, "felt": Color("0e2a3e"), "felt_fx": 8, "felt2": Color("4dffa8"), "accent": Color("7dffcf"), "legs": "slab", "led": 2.6,
+		"rail": [19, "0a1424", "4dffa8", 0.3, 0.15, 1.4, 0.08], "body": [10, "2a1a6a", "4dffa8", 0.0, 0.12, 1.0, 0.08], "leg": [0, "e9edf2", "", 0.0, 0.15], "trim": [16, "b07dff", "", 0.0, 0.2, 1.4]},
 	# legendary
 	{"id": "molten", "name": "Molten Forge", "rarity": 5, "felt": Color("4a2016"), "felt_fx": 3, "felt2": Color("ff5a0a"), "accent": Color("ff5a0a"), "legs": "block", "led": 2.6,
 		"rail": [5, "1a1412", "ff5a0a", 0.0, 0.85, 2.0, 0.1], "body": [5, "1a1412", "ff5a0a", 0.0, 0.85, 2.4, 0.1], "leg": [5, "1a1412", "ff5a0a", 0.0, 0.85, 2.4, 0.1], "trim": [0, "1a1412", "", 0.6, 0.5]},
@@ -55,6 +79,10 @@ const TABLES := [
 		"rail": [6, "14161e", "9fd0ff", 0.5, 0.25, 2.4, 0.1], "body": [6, "0c0e16", "e8f4ff", 0.5, 0.2, 3.0, 0.1], "leg": [0, "5a6070", "", 1.0, 0.2], "trim": [16, "9fd0ff", "", 0.0, 0.2, 2.0]},
 	{"id": "vortex", "name": "Emerald Vortex", "rarity": 5, "felt": Color("0a5a44"), "felt_fx": 7, "felt2": Color("7dffd0"), "accent": Color("2be7a5"), "legs": "hover", "led": 2.6,
 		"rail": [19, "04100c", "2be7a5", 0.3, 0.1, 2.2, 0.07], "body": [19, "04100c", "7dffd0", 0.3, 0.1, 2.6, 0.07], "leg": [0, "0a2a20", "", 0.8, 0.2], "trim": [0, "c9963a", "", 1.0, 0.22]},
+	{"id": "solar", "name": "Solar Crown", "rarity": 5, "felt": Color("1a1840"), "felt_fx": 11, "felt2": Color("ffc040"), "accent": Color("ffd060"), "legs": "hover", "led": 2.6,
+		"rail": [0, "d8a83c", "", 1.0, 0.14, 0.15], "body": [14, "3a1404", "ffc040", 0.3, 0.3, 1.6, 0.1], "leg": [0, "1a1408", "", 0.8, 0.25], "trim": [16, "ffd060", "", 0.0, 0.2, 2.0]},
+	{"id": "circuit", "name": "Quantum Circuit", "rarity": 5, "felt": Color("071a18"), "felt_fx": 9, "felt2": Color("29e6ff"), "accent": Color("29e6ff"), "legs": "hover", "led": 2.6,
+		"rail": [7, "15181e", "", 0.35, 0.25, 0.0, 0.12], "body": [2, "06080c", "29e6ff", 0.3, 0.3, 0.9, 0.12], "leg": [0, "1a1c2a", "", 0.8, 0.25], "trim": [16, "29e6ff", "", 0.0, 0.2, 2.2]},
 ]
 
 ## Ball sets, least exotic first. "rarity" 0 = owned from the start, 1 common ... 5 legendary.
@@ -107,10 +135,14 @@ const BALLS := [
 ]
 
 ## Studio scenes (non-AR backdrop): sky gradient, lamp colour, floor tint.
+## 30 Nov 2026 (Randy: "please make it so players have all scenes unlocked at the start. at vs cpu, local turn based or
+## practice they can choose the scene at where they pick the table / balls / cue etc. the online scenes should be random
+## and delete the emerald lounge, neon night and sunset deck from the rotation & necessity to unlock"): every scene is
+## the player's from the start (Game.owns), none comes out of a package (Game.locked_items), Choose Gear picks the one
+## for matches against the CPU, local turn based and practice, and an online match is in a random one (online_scene).
+## Emerald Lounge, Neon Night and Sunset Deck (the plain three) are gone; a save that had one moves to Orbit Station.
+## "rarity" stays only for the frame and the order in Choose Gear.
 const SCENES := [
-	{"id": "lounge", "name": "Emerald Lounge", "rarity": 0, "sky_top": Color("14233a"), "sky_horizon": Color("2a3f60"), "lamp": Color("fff1d6"), "floor": Color(1, 1, 1)},
-	{"id": "neon", "name": "Neon Night", "rarity": 1, "sky_top": Color("120a24"), "sky_horizon": Color("3a1450"), "lamp": Color("ffe0f4"), "floor": Color(0.7, 0.75, 1.0)},
-	{"id": "sunset", "name": "Sunset Deck", "rarity": 2, "sky_top": Color("2a3a66"), "sky_horizon": Color("c77a4a"), "lamp": Color("ffe2b8"), "floor": Color(1.1, 0.95, 0.85)},
 	# The ten showpiece scenes, from the least to the most exotic.
 	#   sky / floor_style: which surroundings and floor the scene shaders draw (backdrop.gdshaderinc, studio_floor.gdshader)
 	#   ground: the colour the floor fades into far away; open: the room is a platform and the scene carries on underneath
@@ -204,3 +236,12 @@ static func ball_set(id: String) -> Dictionary:
 
 static func scene(id: String) -> Dictionary:
 	return find(SCENES, id)
+
+
+## An online match's scene (30 Nov 2026: "the online scenes should be random"): picked from the match's number, so
+## both phones show the same one; -1 = any (a stand-in opponent).
+static func online_scene(match_no: int = -1) -> Dictionary:
+	var pool := SCENES.filter(func(e): return e.get("ready", true))
+	if match_no < 0:
+		return pool[randi() % pool.size()]
+	return pool[posmod((match_no * 2654435761) >> 7, pool.size())]     # (the same on every phone)

@@ -84,6 +84,52 @@ void fragment() {
 		col += felt2 * arm * 0.08;
 		glow = felt2 * arm * 0.1 * (1.0 - smoothstep(0.0, 1.4, rr));
 	}
+#elif FELT_FX == 8
+	{	// aurora: soft curtains of light drifting along the table, green into violet
+		float w = p.y * 3.2 + sin(p.x * 2.3 + TIME * 0.12) * 0.8 + vnoise(vec2(p.x * 1.6, TIME * 0.05)) * 1.4;
+		float band = pow(max(0.0, sin(w * 3.1416)), 6.0) * (0.55 + 0.45 * vnoise(vec2(p.x * 6.0 - TIME * 0.2, p.y)));
+		vec3 tint = mix(felt2, vec3(0.62, 0.35, 1.0), smoothstep(-0.6, 0.6, p.y));
+		col += tint * band * 0.12;
+		glow = tint * band * 0.1;
+	}
+#elif FELT_FX == 9
+	{	// circuit traces: fine right-angled lines with pulses of light running along them
+		vec2 g = p / 0.09;
+		vec2 id = floor(g);
+		vec2 f = fract(g);
+		float h = hash(id);
+		float tr = h < 0.5 ? abs(f.y - 0.5) : abs(f.x - 0.5);
+		float ln = (1.0 - smoothstep(0.03, 0.07, tr)) * step(0.25, hash(id + 7.0));
+		float pad = 1.0 - smoothstep(0.09, 0.14, length(f - 0.5));
+		pad *= step(0.7, hash(id + 3.0));
+		float run = fract((h < 0.5 ? f.x : f.y) - TIME * 0.35 + h * 5.0);
+		float pulse = smoothstep(0.8, 1.0, run) * ln;
+		col += felt2 * (ln * 0.07 + pad * 0.09);
+		glow = felt2 * (ln * 0.04 + pad * 0.06 + pulse * 0.35);
+	}
+#elif FELT_FX == 10
+	{	// scales: a fine hexagon net, each cell faintly lit in turn
+		vec2 r = vec2(1.0, 1.7320508);
+		vec2 q2 = p / 0.06;
+		vec2 a = mod(q2, r) - r * 0.5;
+		vec2 b = mod(q2 - r * 0.5, r) - r * 0.5;
+		vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+		vec2 cid = q2 - gv;
+		float edge = 0.5 - max(abs(gv.x), dot(abs(gv), normalize(vec2(1.0, 1.7320508))));
+		float ln = 1.0 - smoothstep(0.02, 0.06, edge);
+		float lit = pow(0.5 + 0.5 * sin(TIME * 0.8 + hash(cid) * 6.2832), 8.0);
+		col *= 0.97 + 0.06 * hash(cid);
+		col += felt2 * ln * 0.07;
+		glow = felt2 * (ln * 0.04 + (1.0 - ln) * lit * 0.05);
+	}
+#elif FELT_FX == 11
+	{	// a sun at the centre spot: slow turning rays and a warm glow
+		float rr = length(p);
+		float rays = pow(max(0.0, sin(atan(p.y, p.x) * 12.0 + TIME * 0.25)), 8.0) * (1.0 - smoothstep(0.1, 1.2, rr));
+		float core = 1.0 - smoothstep(0.0, 0.45, rr);
+		col += felt2 * (rays * 0.08 + core * 0.06);
+		glow = felt2 * (rays * 0.06 + core * 0.05);
+	}
 #endif
 	ALBEDO = col;
 	EMISSION = glow * marks;

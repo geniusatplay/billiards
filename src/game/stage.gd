@@ -30,6 +30,7 @@ var placed := false
 var adjusting := false
 var aim_cam_override := false    # AR: temporarily view through the studio camera
 var match_table := ""            # online: the table of the player who breaks ("" = this player's own table)
+var _match_scene := {}            # online (30 Nov 2026): the match's random scene ({} = this player's own, from Choose Gear)
 
 # studio orbit state
 var _yaw := 0.0
@@ -407,6 +408,18 @@ func ar_background_on() -> bool:
 
 
 ## A different scene for every match played with the AR background.
+## The scene Play in place shows: an online match's random one, else the player's own (Choose Gear).
+func scene_style() -> Dictionary:
+	return _match_scene if not _match_scene.is_empty() else Game.scene_style()
+
+
+## An online match's random scene (Catalog.online_scene); {} = back to the player's own.
+func set_match_scene(sc: Dictionary) -> void:
+	_match_scene = sc
+	if mode == Mode.STUDIO and _scene != scene_style():
+		apply_scene(scene_style())
+
+
 func new_match_scene() -> void:
 	_pick_ar_scene()
 	_update_ar_scene()
@@ -434,8 +447,8 @@ func _pick_ar_scene() -> void:
 ## Camera picture or scene behind the AR table, whichever applies right now.
 func _update_ar_scene() -> void:
 	if mode == Mode.STUDIO:
-		if _scene != Game.scene_style():
-			apply_scene(Game.scene_style())
+		if _scene != scene_style():
+			apply_scene(scene_style())
 		return
 	if aim_cam_override:
 		return
@@ -564,7 +577,7 @@ func _on_setting(k: String) -> void:
 	if k == "table_style":
 		rebuild_table()
 	if k == "scene" and (mode == Mode.STUDIO or not ar_background_on()):
-		apply_scene(Game.scene_style())
+		apply_scene(scene_style())
 	if k == "ar_background":
 		_update_ar_scene()
 	if k in ["surface", "ar_scale_desk", "ar_scale_floor", "eye_height_desk", "eye_height_floor", "table_height", "table_height_desk"]:

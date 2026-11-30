@@ -448,6 +448,11 @@ func start_match(cfg: Dictionary) -> void:
 	for k in ["aim_after_place", "restore_aim_view"]:
 		if stage.has_meta(k):
 			stage.remove_meta(k)       # (left by a match that ended while placing or rolling)
+	# 30 Nov 2026 (Randy: "the online scenes should be random"): an online match (or its stand-in) is in a random scene,
+	# the same on both phones (from the match's number); the other modes in the player's own (Choose Gear)
+	if cfg.get("online", false) or cfg.has("fill_in"):
+		var net_m = cfg.get("net", null)
+		stage.set_match_scene(Catalog.online_scene(int(net_m.match_id) if net_m != null else -1))
 	stage.new_match_scene()   # (only shows with "Scene background in AR" on, once the table is placed)
 	Sfx.music_context(true)
 	game = PoolGame.new()
@@ -528,6 +533,7 @@ func hud_setup(cfg: Dictionary) -> void:
 
 func _end_match() -> void:
 	stage.match_table = ""     # (the menu shows the player's own table again once it is rebuilt)
+	stage.set_match_scene({})  # (and the player's own scene)
 	if game:
 		game.queue_free()
 		game = null
@@ -5658,7 +5664,7 @@ func _tour_step(dir: String, s: String) -> void:
 				var fx_n: int = (stage.get("_fx") as Node).get_child_count()
 				var last: Dictionary = Catalog.SCENES[-1]
 				var flick_ok: bool = fx_n == (1 if str(last.get("fx", "")) != "" else 0) and (stage.get("_dome") as Node3D).visible == (int(last.get("sky", 0)) != 0)
-				Game.set_s("scene", "lounge")
+				Game.set_s("scene", "desert")
 				await _wait(0.3)
 				flick_ok = flick_ok and (stage.get("_fx") as Node).get_child_count() == 0 and not (stage.get("_dome") as Node3D).visible
 				print("  %s  switching scenes back and forth leaves one set of particles and the right backdrop" % ("ok  " if flick_ok else "FAIL"))
@@ -6269,7 +6275,7 @@ func _tour_step(dir: String, s: String) -> void:
 				elif a.begins_with("--byaw="):
 					byaw = float(a.substr(7))
 			Game.set_s("ar_mode", "studio")
-			Game.set_s("scene", "lounge")
+			Game.set_s("scene", "desert")
 			Game.set_s("table_style", "emerald")
 			Game.set_s("ball_set", "balls")
 			start_match({"mode": "practice"})
@@ -6784,7 +6790,7 @@ func _tour_step(dir: String, s: String) -> void:
 			Game.set_s("surface", "desk")
 			Game.set_s("ar_background", false)
 			Game.set_s("pass_curtain", false)
-			Game.set_s("scene", "lounge")
+			Game.set_s("scene", "desert")
 			stage.arcore.simulate = true
 			stage.arcore.sim_floor = 0.0
 			stage.arcore.sim_path = func(_t: float) -> Transform3D:
@@ -6825,12 +6831,12 @@ func _tour_step(dir: String, s: String) -> void:
 			(_pause.find_child("SceneNext", true, false) as Button).pressed.emit()
 			await _wait(0.8)
 			var sc1 := str(Game.get_s("scene"))
-			pchk.call("Scene arrow -> the next scene, shown at once behind the menu", sc1 != "lounge" and str((stage.get("_scene") as Dictionary).get("id", "")) == sc1, sc1)
+			pchk.call("Scene arrow -> the next scene, shown at once behind the menu", sc1 != "desert" and str((stage.get("_scene") as Dictionary).get("id", "")) == sc1, sc1)
 			(_pause.find_child("ScenePrev", true, false) as Button).pressed.emit()
 			(_pause.find_child("ScenePrev", true, false) as Button).pressed.emit()
 			await _wait(0.8)
 			var sc2 := str(Game.get_s("scene"))
-			pchk.call("... and the arrows go round both ways", sc2 != sc1 and sc2 != "lounge" and str((stage.get("_scene") as Dictionary).get("id", "")) == sc2, sc2)
+			pchk.call("... and the arrows go round both ways", sc2 != sc1 and sc2 != "desert" and str((stage.get("_scene") as Dictionary).get("id", "")) == sc2, sc2)
 			await _shot(dir, "pause_studio")
 			# ---- to AR in the middle of the match
 			pm_tap.call("In front of me (AR)")
@@ -7147,17 +7153,25 @@ func _tour_step(dir: String, s: String) -> void:
 			feed.clear()
 			PotFeed.test_hold = false
 			await get_tree().process_frame
-			# lifetimes, on the game's own clock: a card shows, and 2 seconds after it came it has gone
-			var gone_at := get_tree().create_timer(2.0 + 0.3)
+			# lifetimes, on the game's own clock (30 Nov 2026, Randy: "should last for 3 seconds then start to fade"): a card
+			# shows, is still fully there just before 3 seconds, has started fading after them, and then is gone
+			var t_full := get_tree().create_timer(PotFeed.LIFE - 0.15)
+			var t_fading := get_tree().create_timer(PotFeed.LIFE + PotFeed.FADE * 0.5)
+			var gone_at := get_tree().create_timer(PotFeed.LIFE + PotFeed.FADE + 0.3)
 			game.ball_potted.emit(5, 0)
 			await get_tree().process_frame
 			await get_tree().process_frame
-			var shown: bool = feed.count() == 1 and gone_at.time_left > 0.3 and (feed.get_child(0).get_child(0).get_child(0) as Control).modulate.a > 0.5
+			var fcard := feed.get_child(0).get_child(0).get_child(0) as Control
+			var shown: bool = feed.count() == 1 and gone_at.time_left > 0.3 and fcard.modulate.a > 0.5
 			fchk.call("a card fades in at once", shown)
+			await t_full.timeout
+			fchk.call("just before 3 seconds it is still fully there", is_instance_valid(fcard) and fcard.modulate.a > 0.99, "%.2f" % (fcard.modulate.a if is_instance_valid(fcard) else -1.0))
+			await t_fading.timeout
+			fchk.call("after 3 seconds it is fading", is_instance_valid(fcard) and fcard.modulate.a < 0.9 and fcard.modulate.a > 0.0, "%.2f" % (fcard.modulate.a if is_instance_valid(fcard) else -1.0))
 			while gone_at.time_left > 0.0:
 				await get_tree().process_frame
 			await get_tree().process_frame
-			fchk.call("2 seconds after it came it has gone and its space closed up", feed.count() == 0, "%d cards" % feed.count())
+			fchk.call("then it has gone and its space closed up", feed.count() == 0, "%d cards" % feed.count())
 			# a real shot: the break drops balls, a card for each ball that went down
 			_end_match()
 			start_match({"mode": "practice"})
@@ -8114,8 +8128,21 @@ func _tour_step(dir: String, s: String) -> void:
 				and absf(float(stage.get("_want_dist")) - float(stage.get("_spec_dist"))) < 0.001])
 			await _wait(1.5)
 			await _shot(dir, "spectate_5_again")
+			# 30 Nov 2026: an online match's random scene (the same on both phones), then the player's own again
+			var own_sc := str(Game.get_s("scene"))
+			var mno := 4711
+			while str(Catalog.online_scene(mno)["id"]) == own_sc:
+				mno += 1
+			var osc := Catalog.online_scene(mno)
+			stage.set_match_scene(osc)
+			await _wait(0.3)
+			var shown_sc := str((stage.get("_scene") as Dictionary).get("id", ""))
 			game.set_process(true)
 			quit_to("menu")
+			await _wait(0.3)
+			var back_sc := str((stage.get("_scene") as Dictionary).get("id", ""))
+			res.append(["an online match's scene (%s, from the match number) shows, and the player's own (%s) after it" % [osc["id"], own_sc],
+				shown_sc == str(osc["id"]) and back_sc == own_sc])
 			var all_ok := true
 			for r in res:
 				all_ok = all_ok and r[1]

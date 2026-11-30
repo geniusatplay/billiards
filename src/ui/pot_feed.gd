@@ -6,10 +6,13 @@ extends Control
 ## A column on the left, under the player card. Every ball that drops adds a card at the bottom of the column:
 ## the ball itself (its number, solid or striped, in the colours of the ball set on the table), "3 ball", its group
 ## and who potted it. The cue ball shows as "Scratch!". When the table stops being open, a taller card says who is
-## on solids and who is on stripes. Each card slides in, stays 2 seconds, fades, and the cards below close up.
+## on solids and who is on stripes. Each card slides in, stays 3 seconds, fades, and the cards below close up
+## (30 Nov 2026, Randy: "the stacking feed appearing when balls are made should last for 3 seconds then start to fade";
+## 2 seconds before).
 ## Both players see every card (they say what happened on the table; praise stays with the shooter).
 
-const LIFE := 2.0
+const LIFE := 3.0                  # seconds a card is shown before it starts to fade
+const FADE := 0.5                  # then it fades out over this long
 const MAX_CARDS := 6
 const CLASSIC := ["f5c518", "1d4ed8", "dc2626", "6d28d9", "f97316", "15803d", "7f1d1d", "111216"]
 
@@ -182,10 +185,11 @@ func _push(card: PanelContainer, life: float) -> void:
 	tw.set_parallel(true)
 	tw.tween_property(card, "position:x", 0.0, 0.01 if reduced else 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(card, "modulate:a", 1.0, 0.16)
-	tw.chain().tween_interval(maxf(life - 0.28 - 0.32, 0.1))
-	tw.chain().set_parallel(true)
-	tw.tween_property(card, "modulate:a", 0.0, 0.32)
-	tw.tween_property(card, "position:x", -30.0, 0.32)
+	tw.chain().tween_interval(maxf(life - (0.01 if reduced else 0.28), 0.1))     # (the fade starts `life` after it came)
+	# (30 Nov 2026: a set_parallel(true) after chain() put the fade beside the wait, so cards faded at once - the
+	# "2 seconds" were really about half a second)
+	tw.chain().tween_property(card, "modulate:a", 0.0, FADE)
+	tw.tween_property(card, "position:x", -30.0, FADE)
 	tw.chain().tween_property(slot, "custom_minimum_size:y", 0.0, 0.01 if reduced else 0.18)
 	tw.chain().tween_callback(slot.queue_free)
 

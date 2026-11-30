@@ -68,7 +68,7 @@ const DATA := {
 	 ]
 	},
 	"tables": {
-	 "cols": 6,
+	 "cols": 8,
 	 "tile": 224,
 	 "ids": [
 	  "emerald",
@@ -76,22 +76,34 @@ const DATA := {
 	  "crimson",
 	  "slate",
 	  "tournament",
+	  "copper",
+	  "velvet",
+	  "tiger",
 	  "violet",
 	  "walnut",
 	  "arctic",
 	  "sakura",
+	  "jade",
+	  "checkmate",
+	  "grandprix",
 	  "carbon",
 	  "marble",
 	  "gold",
 	  "neon",
+	  "runestone",
+	  "phoenix",
 	  "ice",
 	  "dragon",
 	  "sea",
 	  "holo",
+	  "serpent",
+	  "aurora",
 	  "molten",
 	  "galaxy",
 	  "storm",
-	  "vortex"
+	  "vortex",
+	  "solar",
+	  "circuit"
 	 ]
 	},
 	"balls": {
@@ -145,9 +157,6 @@ const DATA := {
 	 "cols": 4,
 	 "tile": 224,
 	 "ids": [
-	  "lounge",
-	  "neon",
-	  "sunset",
 	  "desert",
 	  "grove",
 	  "aurora",

@@ -135,8 +135,8 @@ class PauseMenu extends Control:
 			_side.add_child(_lower(again))
 			if Game.dev_tools():      # (a developer option since v1.1.15: Play in place is the way to a world background)
 				SettingsScreens.toggle(_side, "Scene background in AR", "ar_background", func(_on: bool): _fill_side.call_deferred())
-		if not ar or bool(Game.get_s("ar_background")):
-			_scene_row()
+		if (not ar or bool(Game.get_s("ar_background"))) and not router.call("is_online"):
+			_scene_row()      # (30 Nov 2026: not online - an online match's scene is the match's random one)
 
 	## Scene: its picture and name between two arrows; a tap on an arrow shows the next one at once.
 	func _scene_row() -> void:

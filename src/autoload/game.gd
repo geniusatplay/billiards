@@ -44,7 +44,7 @@ const DEFAULTS := {
 	"auto_sign_in": true,      # 26 Nov 2026: sign in with the phone's game account at the start (off after a sign-out)
 	"haptics": true, "sfx_volume": 0.9, "music_volume": 0.8, "music_in_game": false, "last_song": "", "language": "auto", "reduced_motion": false,
 	# looks
-	"ball_set": "balls", "cue_skin": "cue_emerald_classic", "table_style": "emerald", "scene": "lounge",
+	"ball_set": "balls", "cue_skin": "cue_emerald_classic", "table_style": "emerald", "scene": "orbit",
 	# AR
 	"ar_mode": "auto", "surface": "desk", "eye_height_desk": 0.42, "eye_height_floor": 1.35,
 	"ar_scale_desk": 0.28, "ar_scale_floor": 1.0, "camera_fov": 52.0, "feed_rotation": -1,
@@ -287,9 +287,9 @@ func packages() -> Array:
 	return progress.get("packages", [])
 
 
-## Rarity 0 items belong to everyone; the rest come out of packages.
+## Rarity 0 items belong to everyone; the rest come out of packages. Every scene is everyone's (30 Nov 2026).
 func owns(kind: String, id: String) -> bool:
-	if bool(get_s("unlock_all")):
+	if bool(get_s("unlock_all")) or kind == "scene":
 		return true
 	if Catalog.rarity(Catalog.find(Catalog.kind_list(kind), id)) == 0:
 		return true
@@ -301,6 +301,8 @@ func locked_items(rarity: int) -> Array:
 	var out := []
 	var have: Array = progress.get("owned", [])
 	for kind in GEAR_KEYS.keys():
+		if kind == "scene":
+			continue           # (30 Nov 2026: scenes are everyone's from the start, never in a package)
 		for e in Catalog.kind_list(kind):
 			if Catalog.rarity(e) == rarity and not ((kind + ":" + str(e["id"])) in have):
 				out.append([kind, e])
