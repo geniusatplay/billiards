@@ -46,6 +46,15 @@ static var _lang := "en"
 static var _theme: Theme = null
 
 
+## The font size (at most `px`, at least `min_px`) at which one line of `text` in this weight is at most `room` wide.
+## For item names: translated, some are much longer than the English.
+static func fit_px(text: String, weight: int, px: int, room: float, min_px := 14) -> int:
+	var w := font(weight).get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	if w <= room or w <= 0.0:
+		return px
+	return maxi(min_px, int(floor(px * room / w)))
+
+
 static func font(weight := 500) -> Font:
 	if _fonts.has(weight):
 		return _fonts[weight]

@@ -164,17 +164,19 @@ class PauseMenu extends Control:
 		names.alignment = BoxContainer.ALIGNMENT_CENTER
 		names.custom_minimum_size = Vector2(250, 0)
 		var nm := UIKit.label("", "H3Label")
-		nm.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # scene names are proper names
+		nm.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # translated below, made smaller when long
 		nm.clip_text = true
 		names.add_child(nm)
 		var count := UIKit.label("", "SmallLabel")
 		count.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		count.text_direction = Control.TEXT_DIRECTION_LTR
 		names.add_child(count)
 		mid.add_child(names)
 		var show := func(i: int):
 			var e: Dictionary = list[i]
 			pic.texture = GearScreens.icon("scene", str(e["id"]))
-			nm.text = str(e["name"])
+			nm.text = L.t(str(e["name"]))
+			nm.add_theme_font_size_override("font_size", UIKit.fit_px(nm.text, 650, 34, 250.0, 22))
 			count.text = "%d / %d" % [i + 1, list.size()]
 		var cur := [at]
 		var step := func(d: int):

@@ -80,19 +80,19 @@ static func tile(kind: String, e: Dictionary, state: String, side := 204.0) -> B
 		badge.add_child(ck)
 		b.add_child(badge)
 	var nm := Label.new()
-	nm.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # item names are proper names
-	nm.text = str(e["name"])
+	nm.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	nm.text = L.t(str(e["name"]))      # names in the player's language (Randy, 30 Nov 2026), on one line: smaller when long
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nm.clip_text = true
 	nm.add_theme_font_override("font", UIKit.font(650))
-	nm.add_theme_font_size_override("font_size", int((24 if str(e["name"]).length() <= 15 else 20) * k))
+	nm.add_theme_font_size_override("font_size", UIKit.fit_px(nm.text, 650, int((24 if nm.text.length() <= 15 else 20) * k), side - 2.0, int(14 * k)))
 	nm.add_theme_color_override("font_color", UIKit.TEXT if state != "locked" else UIKit.MUTED)
 	nm.position = Vector2(6, side + 12)
 	nm.size = Vector2(side + 4, 32 * k)
 	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(nm)
 	var rl := Label.new()
-	rl.text = rarity_name(r)        # translated here: the tile itself is not (item names are proper names)
+	rl.text = rarity_name(r)        # translated here: the tile itself is not (its name is translated above)
 	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rl.clip_text = true
 	rl.add_theme_font_override("font", UIKit.font(700))
@@ -121,6 +121,7 @@ class GearScreen extends MenuScreens.Screen:
 		var h := header("Choose Gear")
 		h.add_child(UIKit.spacer())
 		_count = UIKit.label("", "MutedLabel")
+		_count.text_direction = Control.TEXT_DIRECTION_LTR      # "1 / 59", also in Arabic, Hebrew and Urdu
 		_count.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		_count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(_count)
@@ -235,6 +236,7 @@ class GearDrawer extends Control:
 		head.add_child(t)
 		_fit_title.call_deferred(t)
 		_count = UIKit.label("", "MutedLabel")
+		_count.text_direction = Control.TEXT_DIRECTION_LTR      # "1 / 59", also in Arabic, Hebrew and Urdu
 		_count.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		_count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		head.add_child(_count)

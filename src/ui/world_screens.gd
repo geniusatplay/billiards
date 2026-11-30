@@ -237,11 +237,11 @@ class PlaceWorldScreen extends MenuScreens.Screen:
 		d.custom_minimum_size = Vector2(540, 0)
 		v.add_child(d)
 		if id == "studio":
-			# Play in place is always the scene from Choose Gear (Randy, 22 Nov): its name (a proper name: English)
+			# Play in place is always the scene from Choose Gear (Randy, 22 Nov): its name, in the player's language
 			var sc := UIKit.hbox(10)
 			sc.name = "WorldScene"
 			sc.add_child(IconGlyph.make("globe", 34, UIKit.SKY))
-			var sn := UIKit.label(str(Game.scene_style().get("name", "")), "AccentLabel")
+			var sn := UIKit.label(L.t(str(Game.scene_style().get("name", ""))), "AccentLabel")
 			sn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 			sn.add_theme_color_override("font_color", UIKit.SKY)
 			sn.name = "WorldSceneName"

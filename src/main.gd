@@ -1009,7 +1009,7 @@ func _audit_text(code: String, where: String, root: Node = null) -> int:
 		if code in ["ru", "uk", "el", "ja", "ko", "zh", "zh_TW", "ar", "he", "ur", "hi", "mr", "bn", "pa", "ta", "te", "th"] and c.auto_translate_mode != Node.AUTO_TRANSLATE_MODE_DISABLED:
 			var rest := shown
 			var okws := _AUDIT_OK + ["simulated"]
-			# item names are proper names and stay in English everywhere
+			# item names (translated since 30 Nov 2026; a few are the same word, e.g. "Apollo")
 			for list in [Catalog.CUES, Catalog.TABLES, Catalog.BALLS, Catalog.SCENES]:
 				okws.append_array(Catalog.names(list))
 			okws.sort_custom(func(x, y): return x.length() > y.length())
@@ -2675,7 +2675,7 @@ func _run_tour(dir: String) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			only = a.substr(7)
-	var steps := ["menu", "vs_ai", "pass_play", "controls", "settings", "help", "practice", "top", "aim", "pro_dial", "orbit_ring", "trackpad", "crank", "ghost_target", "thumbstick", "jump", "world_ar", "match_vs", "debug", "results", "ar", "input", "ar_blocked", "safe_area", "ios_check", "account", "hand", "rail_cue", "sound", "adjust", "music", "rematch", "lang", "ballsets", "loading", "notices", "scenes", "breakpos", "wheelzone", "ar_scene", "cues", "tables", "icons", "rewards", "online", "standin", "world", "options", "share", "update", "tutorial", "tut_lang", "pausemenu", "chest", "cueballs", "drawer", "pockets", "cushions", "feed", "freelook", "lang_feed", "lang_ads", "packages", "perf", "store", "breakview", "pkbake", "startaim", "placeturn", "pkcorner", "adsample", "loadvideo", "lang_name", "inplace", "leave", "lang_leave", "readyup", "lang_signin", "autosign", "assets", "combos", "analytics", "lang_consent", "menu_after", "spectate"]
+	var steps := ["menu", "vs_ai", "pass_play", "controls", "settings", "help", "practice", "top", "aim", "pro_dial", "orbit_ring", "trackpad", "crank", "ghost_target", "thumbstick", "jump", "world_ar", "match_vs", "debug", "results", "ar", "input", "ar_blocked", "safe_area", "ios_check", "account", "hand", "rail_cue", "sound", "adjust", "music", "rematch", "lang", "ballsets", "loading", "notices", "scenes", "breakpos", "wheelzone", "ar_scene", "cues", "tables", "icons", "rewards", "online", "standin", "world", "options", "share", "update", "tutorial", "tut_lang", "pausemenu", "chest", "cueballs", "drawer", "pockets", "cushions", "feed", "freelook", "lang_feed", "lang_ads", "packages", "perf", "store", "breakview", "pkbake", "startaim", "placeturn", "pkcorner", "adsample", "loadvideo", "lang_name", "inplace", "leave", "lang_leave", "readyup", "lang_signin", "autosign", "assets", "combos", "analytics", "lang_consent", "menu_after", "spectate", "lang_gear"]
 	for s in steps:
 		if only != "" and not (s in only.split(",")):
 			continue
@@ -2683,7 +2683,7 @@ func _run_tour(dir: String) -> void:
 			continue     # (measuring only: --only=perf; ios_check runs on an iPhone / the iOS simulator; signin_device on a phone)
 		Game.world_ready = "studio" if s != "world" else ""   # (v1.1.15: the world is chosen; the "world" step tests choosing it)
 		# (the steps about placing the cue ball see Play in place's placing start for themselves)
-		_tour_autoplace = not (s in ["breakpos", "inplace", "hand", "lang", "tutorial", "tut_lang", "world", "lang_name"])
+		_tour_autoplace = not (s in ["breakpos", "inplace", "hand", "lang", "tutorial", "tut_lang", "world", "lang_name", "lang_gear"])
 		await _tour_step(dir, s)
 	print("TOUR done")
 	get_tree().quit()
@@ -4227,7 +4227,7 @@ func _tour_step(dir: String, s: String) -> void:
 			go("place_world")
 			await _wait(0.6)
 			var scl: Label = _screen.find_child("WorldSceneName", true, false)
-			ipc.call("the Place world card names the scene from Choose Gear", scl != null and scl.text == str(Game.scene_style()["name"]), scl.text if scl else "")
+			ipc.call("the Place world card names the scene from Choose Gear", scl != null and scl.text == L.t(str(Game.scene_style()["name"])), scl.text if scl else "")
 			await _shot(dir, "inplace_card")
 			ipc.call("the Place world cards fit on the screen (also with 'Now: …')", (await _place_world_fits("en")) == 0)
 			Game.set_s("scene", keep_sc)
@@ -4402,6 +4402,70 @@ func _tour_step(dir: String, s: String) -> void:
 			_stack.clear()
 			go("menu")
 			print("LANGCONSENT %s: %d problems in %d languages" % ["PASS" if problems == 0 else "FAIL", problems, langs.size()])
+		"lang_gear":
+			# (30 Nov 2026) cue, table, ball set and scene names in the player's language (Randy: "the cues & tables
+			# should have translations"): every name on a tile in Choose Gear (204 px), in the match drawer (150 px) and
+			# on the reward card (400 px) is the translation, and on one line it fits its tile (made smaller when long)
+			var langs := Loc.codes()
+			var shots := ["de", "ru", "ta", "ja", "ar", "te"]
+			for arg in OS.get_cmdline_user_args():
+				if arg.begins_with("--langs="):
+					langs = Array(arg.substr(8).split(","))
+				if arg.begins_with("--shots="):
+					shots = Array(arg.substr(8).split(","))
+			var nonlatin := ["ru", "uk", "el", "ja", "ko", "zh", "zh_TW", "ar", "he", "ur", "hi", "mr", "bn", "pa", "ta", "te", "th"]
+			var problems := 0
+			_end_match()
+			for code in langs:
+				Loc.set_language(code)
+				var same := 0
+				var smallest := {}
+				for side: float in [204.0, 150.0, 400.0]:
+					var low := 99
+					for kind in GearScreens.KINDS:
+						for e in Catalog.kind_list(kind):
+							var t := GearScreens.tile(kind, e, "owned", side)
+							var nl: Label = null
+							for ch in t.get_children():
+								if ch is Label:
+									nl = ch
+									break
+							var en := str(e["name"])
+							var want := L.t(en)
+							var px := nl.get_theme_font_size("font_size")
+							var w := UIKit.font(650).get_string_size(nl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+							low = mini(low, px)
+							if side == 204.0 and px < 18:
+								print("  gear small [%s] %d px: %s (%s)" % [code, px, nl.text, en])
+							if nl.text != want:
+								problems += 1
+								print("  GEAR NAME [%s] %s shows '%s', not '%s'" % [code, en, nl.text, want])
+							if w > nl.size.x + 1.0:
+								problems += 1
+								print("  GEAR CUT [%s/%d] %s: %.0f > %.0f px at %d px" % [code, side, nl.text, w, nl.size.x, px])
+							if side == 204.0 and code != "en" and want == en and en != "Emerald Vortex":
+								same += 1
+								if code in nonlatin:
+									problems += 1
+									print("  GEAR ENGLISH [%s] %s" % [code, en])
+							t.free()
+					smallest[int(side)] = low
+				print("  gear names [%s]: smallest %d px (tile 204), %d px (drawer 150), %d px (reward 400); %d the same as English" % [code, smallest[204], smallest[150], smallest[400], same])
+				if code in shots:
+					_stack.clear()
+					go("gear")
+					await _wait(0.5)
+					for kind in ["cue", "table"]:
+						var gs := _screen as GearScreens.GearScreen
+						gs.kind = kind
+						gs._fill()
+						await _wait(0.4)
+						problems += _audit_text(code, "gear_" + kind)
+						await _shot(dir, "gear_%s_%s" % [code, kind])
+			Loc.set_language("en")
+			_stack.clear()
+			go("menu")
+			print("LANGGEAR %s: %d problems in %d languages" % ["PASS" if problems == 0 else "FAIL", problems, langs.size()])
 		"lang_name":
 			# the new name (Randy, 22 Nov: "Emerald Online 8 Ball Pool AR", "Emerald 8 Ball Pool" under the icon; "make
 			# sure to update the languages too") in every language: the menu's title, the share popup, "Update needed",
