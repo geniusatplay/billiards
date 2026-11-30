@@ -83,8 +83,10 @@ static func choice(parent: Control, label: String, key: String, options: Array, 
 	return box
 
 
-## v1.1.13: the account card (who is signed in; sign out; delete the account for good - both app stores ask for
-## that in any game with accounts).
+## v1.1.13: the account card (who is signed in; delete the account for good - both app stores ask for that in any
+## game with accounts). 30 Nov 2026 (Randy: "there shouldnt be any sign up / sign in screen shown"): the game signs in
+## with the phone's game account by itself, so there is no sign-in button here and no Sign out (the next start would
+## sign straight back in); a phone without a game account plays as a guest and is told where to sign in.
 static func account_card(parent: Control, router: Node) -> void:
 	var acc := section(parent, "Account")
 	var buttons := HFlowContainer.new()
@@ -92,14 +94,13 @@ static func account_card(parent: Control, router: Node) -> void:
 	buttons.add_theme_constant_override("v_separation", 12)
 	buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if not Net.signed_in():
-		# 29 Nov 2026 (Randy: only Apple / Google Play sign-in, no email): the phone's game account, one tap
 		acc.add_child(UIKit.label("Not signed in", "MutedLabel"))
-		var make := UIKit.button(L.t("Continue with %s") % AccountScreen.platform_name(), "PrimaryButton", "user", 420)
-		make.name = "SettingsSignIn"
-		make.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # (translated, with the name in it)
-		make.pressed.connect(func(): router.call("go", "account_go"))
-		buttons.add_child(make)
-		acc.add_child(buttons)
+		var how := UIKit.label(L.t("Sign in to %s on this phone to keep your progress on all your phones.") % AccountScreen.platform_name(), "SmallLabel")
+		how.name = "SettingsSignInHow"
+		how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		how.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # (translated, with the name in it)
+		acc.add_child(how)
+		buttons.free()
 		return
 	# 24 Nov 2026: the username (what other players see), changed here
 	var urow := UIKit.hbox(14)
@@ -136,13 +137,6 @@ static func account_card(parent: Control, router: Node) -> void:
 				router.call("go", "settings", true))
 			br.add_child(ub)
 			acc.add_child(br)
-	var out := UIKit.button("Sign out", "", "", 300)
-	out.pressed.connect(func():
-		Sfx.ui("tap")
-		Net.log_out()
-		router.call("toast", L.t("Signed out. Your progress stays with your account."))
-		router.call("go", "settings", true))
-	buttons.add_child(out)
 	var del := UIKit.button("Delete account", "GhostButton", "", 300)
 	buttons.add_child(del)
 	acc.add_child(buttons)
@@ -329,11 +323,11 @@ class SettingsScreen extends MenuScreens.Screen:
 		w.add_child(wn)
 		# ---- Cue & aiming
 		var c := S.card(right, "Cue & aiming", "cue")
-		S.choice(c, "Aim guide", "aim_guide", [0, 1, 2, 3], ["Off (real pool)", "Short line", "Ghost ball", "Full prediction"])
+		# (30 Nov 2026, Randy: "aim guide on should not be an option at all... and phone cue should not be possible
+		# either (aim pointing phone), remove those options": no Aim guide choice, no Phone Cue toggle)
 		S.big_slider(c, "target", "Fine-aim sensitivity", float(Game.get_s("fine_aim_scale")), 0.25, 3.0, 0.05,
 			func(x: float) -> String: return "%.2f×" % x, func(x: float): Game.set_s("fine_aim_scale", x))
 		S.toggle(c, "Left-handed layout", "left_handed")
-		S.toggle(c, "Phone Cue: aim by pointing the phone", "phone_cue_follow_phone")
 		if not in_match:
 			var gear := UIKit.button("Choose Gear", "", "kit")
 			gear.pressed.connect(func(): router.call("go", "gear"))
@@ -508,8 +502,6 @@ class DebugMenu extends Control:
 		S.slider(ar, "Float distance — life-size (m)", "float_dist_floor", 1.0, 4.0, 0.05, "%.2f m")
 		S.slider(ar, "Below eye level — mini (m)", "float_drop_desk", 0.0, 0.8, 0.02, "%.2f m")
 		S.slider(ar, "Below eye level — life-size (m)", "float_drop_floor", 0.0, 1.2, 0.02, "%.2f m")
-		S.slider(ar, "Phone Cue gyro mapping (-1 auto, 0-47)", "gyro_mapping", -1, 47, 1, "%d")
-		S.slider(ar, "Phone Cue gravity mapping (-1 auto, 0-7)", "gravity_mapping", -1, 7, 1, "%d")
 		var st := UIKit.label("", "SmallLabel")
 		st.text = router.call("tracking_status")
 		ar.add_child(st)
@@ -540,7 +532,6 @@ class DebugMenu extends Control:
 		S.choice(gp, "AI level", "ai_level", [0, 1, 2], AIPlayer.NAMES)
 		S.toggle(gp, "Cue lifts over balls (never passes through one)", "cue_over_balls")
 		S.toggle(gp, "Change cue, table and balls during a match (testing)", "gear_drawer")
-		S.choice(gp, "Aim guide", "aim_guide", [0, 1, 2, 3], ["Off", "Short line", "Ghost ball", "Full"])
 		var rs := UIKit.button("Reset stats", "ChipButton", "close")
 		rs.pressed.connect(func():
 			Game.reset_stats()

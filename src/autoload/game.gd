@@ -22,7 +22,8 @@ static func scheme_name(id: String) -> String:
 	return L.t(SCHEME_NAMES.get(id, id))
 
 
-const SCHEMES := ["pro_dial", "orbit_ring", "trackpad", "crank", "ghost_target", "thumbstick", "slingshot", "phone_cue"]
+## (30 Nov 2026: Phone Cue - the phone as the cue, aimed by pointing it - is gone: "phone cue should not be possible")
+const SCHEMES := ["pro_dial", "orbit_ring", "trackpad", "crank", "ghost_target", "thumbstick", "slingshot"]
 const SCHEME_NAMES := {"slingshot": "Slingshot", "phone_cue": "Phone Cue", "pro_dial": "Pro Dial",
 	"orbit_ring": "Orbit Ring", "trackpad": "Trackpad", "crank": "Crank", "ghost_target": "Ghost Target",
 	"thumbstick": "Thumbstick"}

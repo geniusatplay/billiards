@@ -299,8 +299,10 @@ func _build_views() -> void:
 		views.append(bv)
 
 
+## 30 Nov 2026 (Randy: "aim guide on should not be an option at all"): like real pool, only the cue shows the aim.
+## The guide is never drawn in play (the setting is gone; an old saved one is ignored); guide_override is for tests.
 func _apply_assist() -> void:
-	aim_guide.assist = guide_override if guide_override >= 0 else int(Game.get_s("aim_guide"))
+	aim_guide.assist = guide_override if guide_override >= 0 else AimGuide.Guide.OFF
 
 
 func set_control_scheme(id: String) -> void:
@@ -309,7 +311,6 @@ func set_control_scheme(id: String) -> void:
 		control.deactivate()
 		control.queue_free()
 	match id:
-		"phone_cue": control = ControlPhoneCue.new()
 		"pro_dial": control = ControlProDial.new()
 		"orbit_ring": control = ControlOrbitRing.new()
 		"trackpad": control = ControlTrackpad.new()
@@ -415,6 +416,7 @@ func _start_turn(first := false) -> void:
 	cue_view.set_skin(cue_skins[current])     # whoever is at the table holds their own cue
 	FpsCounter.mark("turn starts")
 	turn_started.emit(current, info)
+	_watch_view(not is_human_turn())
 	if online and is_human_turn():
 		_reset_aim_stream()
 	if info["place_first"] and is_human_turn():
@@ -428,6 +430,21 @@ func _start_turn(first := false) -> void:
 			_start_remote()
 		else:
 			_start_ai(info["ball_in_hand"])
+
+
+## 30 Nov 2026 (Randy: "please make the view while spectating the opponent a side view of the table ... this view resets
+## every time the view switches to the view of the opponent"): Play in place, the opponent's turn (the CPU, or the
+## other phone online): the spectator view (Stage.spectate), from its start every time; the player's own view (the one
+## they had) again when their turn comes. (In AR the view is the phone's own camera: the player walks round instead.)
+var _own_view := -1
+
+func _watch_view(theirs: bool) -> void:
+	if theirs and stage.mode == Stage.Mode.STUDIO and not warmup:
+		if stage.view != Stage.View.SPECTATE:
+			_own_view = stage.view
+		stage.spectate()
+	elif stage.view == Stage.View.SPECTATE:
+		stage.set_view(_own_view if _own_view >= 0 and _own_view != Stage.View.SPECTATE else Stage.View.AIM)
 
 
 ## Point the cue at the nearest legal ball so every turn starts with a sensible aim.

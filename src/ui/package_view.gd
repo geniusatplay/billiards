@@ -48,6 +48,9 @@ static var flat_mode := -1
 static var flat_reason := ""
 
 var rarity := 1
+## 30 Nov 2026 (Randy, after a match: "I don't see any XP chest or gift icons" in the menu's corner): the baked picture
+## from the start (the menu's corner tiles use it: it never comes out empty, and costs no 3D drawing)
+var baked := false
 var idle := true
 var model_path := ""         # "" = the package of `rarity`
 var glow := Color.WHITE      # the colour of the light that pours out
@@ -101,7 +104,7 @@ func set_live(on: bool) -> void:
 
 
 func _ready() -> void:
-	if flat_mode == 1:
+	if flat_mode == 1 or baked:
 		_show_flat()
 		return
 	_vp = SubViewport.new()
@@ -153,9 +156,13 @@ func _ready() -> void:
 		await RenderingServer.frame_post_draw
 	if not is_inside_tree() or _vp == null:
 		return
-	if flat_mode == -1 or OS.get_cmdline_user_args().has("--x-flatpk"):
+	# every view checks its own first picture (30 Nov 2026: a phone that drew the first one may draw later ones empty,
+	# e.g. after a match in AR), and shows the baked picture instead when it came out empty
+	if flat_mode != 1:
 		_check_drawn()
-	elif flat_mode == 1:
+		if _vp == null:
+			return
+	else:
 		_go_flat()
 		return
 	if not idle and not _open and _vp != null:
@@ -296,8 +303,9 @@ func _check_drawn() -> void:
 					drawn += 1
 	var forced := OS.get_cmdline_user_args().has("--x-flatpk")
 	if drawn >= 12 and not forced:
+		if flat_mode == -1:
+			print("[pkview] 3D picture drawn (%d of %d samples)" % [drawn, seen])
 		flat_mode = 0
-		print("[pkview] 3D picture drawn (%d of %d samples)" % [drawn, seen])
 		return
 	flat_mode = 1
 	flat_reason = "forced (--x-flatpk)" if forced else ("empty picture (%d of %d samples drawn, %s)" % [drawn, seen,

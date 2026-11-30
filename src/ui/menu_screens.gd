@@ -259,6 +259,11 @@ class MainMenu extends Screen:
 		# beside it (v1.1.15: "please label what the gift box is on the right side at the menu similarly to the xp
 		# chests display")
 		var q: Array = Game.packages()
+		# 30 Nov 2026 (Randy: "please only make the gift icon visible when a gift is available"): the packages tile only
+		# when there is a package (opening or waiting to)
+		if q.is_empty():
+			_corner_tick()
+			return
 		var pk := Button.new()
 		pk.focus_mode = Control.FOCUS_NONE
 		pk.custom_minimum_size = Vector2(360, 170)
@@ -271,13 +276,10 @@ class MainMenu extends Screen:
 			pk.add_theme_stylebox_override(st, UIKit.box(UIKit.BTN_BLACK, 22, 3 if has else 2, rc, Vector4(0, 0, 0, 0)))
 		if has:
 			var view := PackageView.new(XP.rarity_of_level(int(q[0])), 150.0)
+			view.baked = true                # (the baked picture: never empty after a match in AR, 30 Nov 2026)
 			view.position = Vector2(6, 10)
 			view.set_live(pk_ready)          # still unlocking: the crate keeps still, like the XP chest
 			pk.add_child(view)
-		else:
-			var g2 := IconGlyph.make("gift", 84, Color(1, 1, 1, 0.3))
-			g2.position = Vector2(39, 43)
-			pk.add_child(g2)
 		var pcol := UIKit.vbox(2)
 		pcol.position = Vector2(160, 0)
 		pcol.size = Vector2(186, 170)
@@ -325,14 +327,19 @@ class MainMenu extends Screen:
 		pk.add_child(pcol)
 		pk.pressed.connect(func(): router.call("go", "packages"))
 		_corner.add_child(pk)
-		# the times count down; the corner is rebuilt when the chest or a package becomes ready
+		_corner_tick()
+
+	## The times count down; the corner is rebuilt when the chest or a package becomes ready (or the first package comes).
+	func _corner_tick() -> void:
 		var chest_was := Game.chest_ready() or not Game.gift_chests().is_empty()
 		var pk_was := Game.packages_ready()
+		var pk_n := Game.packages().size()
 		var tick := Timer.new()
 		tick.wait_time = 1.0
 		tick.autostart = true
 		tick.timeout.connect(func():
-			if (Game.chest_ready() or not Game.gift_chests().is_empty()) != chest_was or Game.packages_ready() != pk_was:
+			if (Game.chest_ready() or not Game.gift_chests().is_empty()) != chest_was or Game.packages_ready() != pk_was \
+					or (Game.packages().size() == 0) != (pk_n == 0):
 				_fill_corner()
 				return
 			var ct: Label = _corner.find_child("ChestTime", true, false)
@@ -355,6 +362,7 @@ class MainMenu extends Screen:
 			b.add_theme_stylebox_override(st, UIKit.box(UIKit.BTN_BLACK, 22, 3 if ready else 2,
 				PackageView.XP_GOLD if ready else Color(1, 1, 1, 0.14), Vector4(0, 0, 0, 0)))
 		var view := PackageView.xp_chest(150.0)
+		view.baked = true                # (the baked picture: never empty after a match in AR, 30 Nov 2026)
 		view.position = Vector2(6, 10)
 		view.set_live(ready)          # it sways when it can be opened, and keeps still while it waits
 		b.add_child(view)
@@ -675,23 +683,32 @@ class OnlineScreen extends Screen:
 		body.add_child(gap)
 		_find = UIKit.button("Find a match", "PrimaryButton", "globe", 520)
 		_find.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		# 30 Nov 2026 (Randy: "there shouldnt be any sign up / sign in screen shown"): Find a match is always the
+		# button; the search signs in with the phone's game account by itself first (Net.auto_sign_in), and a phone
+		# without one plays as a guest
 		_find.pressed.connect(func():
-			if not Net.signed_in():
-				_sign_in_first()                  # v1.1.13: online play is with an account
-			elif Net.need_name() and not _searching:
-				router.call("go", "account_name")   # (24 Nov 2026: and a username)
-			elif _searching:
+			if _searching:
 				_cancel()
+			elif Net.need_name():
+				router.call("go", "account_name")   # (24 Nov 2026: an account plays online with a username)
 			elif Game.world_ready == "":
 				router.call("place_world_again")
 			else:
 				_search())
-		if not Net.signed_in():
-			# 26 Nov 2026: the phone's game account, as at launch ("Continue with Google Play Games"); since 29 Nov the
-			# only way in (Randy: no email or other sign-in)
-			_find.text = L.t("Continue with %s") % AccountScreen.platform_name()
-			_find.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # (translated, with the name in it)
 		body.add_child(_find)
+		# what playing online agrees to (both app stores ask for it where players see each other's names), one tap away
+		var rules := HFlowContainer.new()
+		rules.name = "OnlineRules"
+		rules.alignment = FlowContainer.ALIGNMENT_CENTER
+		rules.add_theme_constant_override("h_separation", 10)
+		var rl := UIKit.label("By playing online you agree to the Player rules.", "SmallLabel")
+		rl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rules.add_child(rl)
+		var rb := UIKit.button("Player rules", "ChipButton", "flag")
+		rb.name = "OnlineRulesLink"
+		rb.pressed.connect(func(): OS.shell_open(AccountScreen.RULES_URL))
+		rules.add_child(rb)
+		body.add_child(rules)
 		_build_ready_up()
 		var gap2 := Control.new()
 		gap2.custom_minimum_size = Vector2(0, 26)
@@ -768,37 +785,6 @@ class OnlineScreen extends Screen:
 	func _say(text: String) -> void:
 		_status.text = text
 
-	## 26 Nov 2026: Play Online before the phone's game account has signed in (none at launch, or the player said
-	## no): the phone's own sign-in (Google Play Games / Game Center), then the username for a new account.
-	## 29 Nov 2026: the only way in (no email or other sign-in): when it doesn't work, the reason is said here.
-	var _signing := false
-
-	func _sign_in_first() -> void:
-		if _signing:
-			return
-		_signing = true
-		_find.disabled = true
-		_say("Signing in…")
-		if not Net.platform_ready():
-			await Net.fetch_providers()       # (the server's list may not have come yet, e.g. no internet at launch)
-		var r: Dictionary
-		if Net.platform_ready():
-			r = await Net.platform_sign_in(true)
-		elif Net.platforms.is_empty():
-			r = {"ok": false, "error": "offline"}
-		else:
-			r = {"ok": false, "error": "off" if Net.platform() != "" else "none"}
-		if not is_inside_tree():
-			return
-		_signing = false
-		_find.disabled = false
-		if r.get("ok", false):
-			router.call("go", "account_name" if Net.need_name() else "online")   # (rebuilt as signed in)
-		elif str(r.get("error", "")) == "cancelled":
-			_say("Play 8-ball against another player.")    # (said no: the button is still there)
-		else:
-			_say(AccountScreen.why(r))     # (no game account on the phone, no internet, ...: the button stays)
-
 	func _search(resume := false) -> void:
 		_searching = true
 		_gen += 1
@@ -808,6 +794,14 @@ class OnlineScreen extends Screen:
 		if _world_b:
 			_world_b.disabled = true       # (the world can't change while looking for a match)
 		_say(_note if resume else "Checking your connection…")
+		if not Net.platform_account():
+			await Net.auto_sign_in()              # (30 Nov 2026: by itself; at most once a minute; else as a guest)
+			if not is_inside_tree() or not _searching or gen != _gen:
+				return
+			if Net.need_name():
+				_cancel()
+				router.call("go", "account_name")   # (just signed in: a new account chooses its username first)
+				return
 		if not await Net.ensure_player():
 			if gen == _gen:
 				_failed()
@@ -838,7 +832,7 @@ class OnlineScreen extends Screen:
 			if str(r.get("error", "")) == "need_name":
 				_cancel()
 				Game.progress["need_name"] = true
-				router.call("go", "account_name")       # (a moderator took the username away)
+				router.call("go", "account_name")       # (made before usernames, or a moderator took it away)
 				return
 			if not r.get("ok", false):
 				return _failed(r)
@@ -1035,7 +1029,7 @@ class HelpScreen extends Screen:
 		content(170, 200)
 		var sections := [
 			["Placing the world", "Place world (on the main menu, and on the screen before a match) offers two ways. In front of me: point the phone at the floor or a desk and sweep it slowly until the table appears, then tap Place. It stays put in your room: walk all the way around it, lean in, crouch. Settings → World sets its size and height. Play in place: no camera, the table in its own world (the scene you picked in Choose Gear).\nAR uses Google ARCore (Google Play Services for AR). If AR can't start, the game tells you why and what to do; you can always play in place instead."],
-			["Aiming", "Like real pool, only the cue shows your aim. If you want help, Settings → Aim guide adds a short line, a ghost ball, or a full prediction."],
+			["Aiming", "Like real pool, only the cue shows your aim."],
 			["Spin & elevation", "Drag the dot on the cue-ball pad: low = draw (comes back), high = follow, sides = english (changes rebound angles; the cue ball squirts slightly away from the side you hit).\nThe elevation slider raises the cue butt: 5-15° with side spin swerves the ball, 25-50° with a firm stroke makes the cue ball JUMP over blockers, and 60-75° with side spin bends it around balls (massé). Hit a jump too hard and the ball flies off the table."],
 			["Balls off the table", "A ball that leaves the table is a foul. Object balls are re-spotted on the foot spot; the cue ball gives your opponent ball in hand; jumping the 8 off the table loses the game."],
 			["Turns & clocks", "Every player has an 8-minute time bank for the whole match. It only runs while you are aiming. You'll hear a chime, feel a buzz and see a banner when it's your turn. Run out and you lose the frame."],

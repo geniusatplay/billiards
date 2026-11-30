@@ -702,6 +702,39 @@ func platform_sign_in(interactive := true) -> Dictionary:
 	return r
 
 
+## 30 Nov 2026 (Randy: "i wanted the game to auto sign in to the apple account... there should not be any account
+## similar to how among us does it... there shouldnt be any sign up / sign in screen shown... both on apple & google
+## play versions"; then "please prompt users to create a username still"): the game signs in with the phone's game
+## account by itself (Game Center on iPhones, Google Play Games on Android) and shows no sign-in screen for it - only
+## a new account is asked for its username, once (the game account's own name filled in). An account from before (an
+## email or a web sign-in, 13-29 Nov) moves to the phone's game account the same way, its progress with it. A phone
+## without a game account plays online as a guest. Called at launch, when the game comes back to the front, and before
+## a search; tried at most once a minute (`force`: now). True when signed in with the phone's game account.
+var _auto_at := -1000.0
+var _auto_busy := false
+
+func platform_account() -> bool:
+	return signed_in() and provider() in ["playgames", "gamecenter"]
+
+
+func auto_sign_in(force := false) -> bool:
+	if platform_account():
+		return true
+	var now := Time.get_ticks_msec() / 1000.0
+	if _auto_busy or (not force and now - _auto_at < 60.0):
+		return false
+	_auto_busy = true
+	_auto_at = now
+	if not platform_ready():
+		await fetch_providers()
+	var ok := false
+	if platform_ready():
+		var r: Dictionary = await platform_sign_in(false)     # (false: the platform shows no sign-in screen either)
+		ok = r.get("ok", false)
+	_auto_busy = false
+	return ok
+
+
 ## Waits while the plugin's sign-in state is one of `waiting`; returns the state it ends in.
 func _sign_state(plug: Object, mine: int, waiting: Array) -> String:
 	var t0 := Time.get_ticks_msec()

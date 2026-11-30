@@ -27,28 +27,19 @@ var _tour_dir := ""          # (the automated tour opens the share popup itself)
 
 
 ## 26 Nov 2026 (Randy: "I kind of like among us's sign in which auto logs in the player with their apple or google play
-## account ... they should still be prompted to create a name though"): at the start, a phone that isn't signed in
-## signs in with its Google Play Games / Game Center account by itself; a new account then asks for its username.
-## No game account (or the player said no, or signed out on purpose): the account screen, as before.
-## 26 Nov 2026 (Randy, 13:50 again: "just auto sign in to the google play or apple account linked to the device
-## similar to how among us does it ... people should be prompted to choose a username though which they can change
-## at settings"): the phone's Google Play Games / Game Center account signs the player in by itself, then a new
-## account chooses its username. No sign-in screen at launch: when the phone has no game account (or the player
-## says no), the menu stays as it is and Play Online's button signs in with the phone's account.
+## account"): the phone's game account signs the player in by itself at the start. 30 Nov 2026 (Randy: "there should
+## not be any account similar to how among us does it... there shouldnt be any sign up / sign in screen shown... both
+## on apple & google play versions" + "please prompt users to create a username still"): no sign-in screen at all;
+## only a new account is asked for its username, once (Settings can change it later). See Net.auto_sign_in.
 func _auto_sign_in() -> void:
-	if Game.settings.get("auto_sign_in", true) != true:
-		return
-	await Net.fetch_providers()
-	if not Net.platform_ready():
-		return
-	var r: Dictionary = await Net.platform_sign_in(true)
-	if not r.get("ok", false):
+	var before := Net.platform_account()
+	if not await Net.auto_sign_in(true):
 		return
 	if Net.need_name():
-		if game == null:
+		if game == null and not (_screen is AccountScreen):
 			go("account_name")
-	else:
-		toast(L.t("Signed in as %s") % Net.username())
+	elif not before and Net.username() != "":
+		toast(L.t("Signed in as %s") % Net.username())     # (only when it has just signed in, not at every start)
 
 
 func _ready() -> void:
@@ -120,10 +111,8 @@ func _ready() -> void:
 		await _warm_up()
 		_boot(0.95)
 		go("menu")
-		if not Net.signed_in() and not OS.get_cmdline_user_args().has("--offline"):
-			_auto_sign_in()      # 26 Nov 2026: the phone's game account first, as Among Us; else ask (v1.1.13)
-		elif Net.need_name():
-			go("account_name")   # (24 Nov 2026: an account without a username chooses one first)
+		if not OS.get_cmdline_user_args().has("--offline"):
+			_auto_sign_in()      # the phone's game account, by itself and without a screen (30 Nov 2026)
 		Net.name_needed.connect(func():
 			# the server says this account has no username (made before usernames, or a moderator took it away)
 			if game == null and not (_screen is AccountScreen):
@@ -343,11 +332,7 @@ func _show(name: String) -> void:
 		"controls": s = MenuScreens.ControlsScreen.new(self)
 		"settings": s = SettingsScreens.SettingsScreen.new(self)
 		"help": s = MenuScreens.HelpScreen.new(self)
-		"account": s = AccountScreen.new(self)
-		"account_go":                   # (29 Nov 2026: Settings' "Continue with ...": the sign-in starts at once)
-			s = AccountScreen.new(self)
-			s.set("start_now", true)
-		"account_name": s = AccountScreen.new(self, AccountScreen.Mode.NAME)
+		"account_name": s = AccountScreen.new(self)     # (the username: a new account's, or Settings -> Change; 30 Nov 2026: no sign-in screen)
 		"place_world": s = WorldScreens.PlaceWorldScreen.new(self)
 		_: s = MenuScreens.MainMenu.new(self)
 	_screen = s
@@ -937,6 +922,8 @@ func _show_update() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED and game == null and stage != null:
 		Net.check_version()          # (back after a while: a version may have become too old meanwhile)
+		if not Net.platform_account() and not OS.get_cmdline_user_args().has("--offline"):
+			Net.auto_sign_in()       # (30 Nov 2026: e.g. back from signing in to Game Center in the phone's Settings)
 	if what == NOTIFICATION_APPLICATION_PAUSED and game and not get_tree().paused:
 		# Nothing to pause while AR is still starting or the table isn't placed yet - and the camera
 		# permission dialog, the Play Store and Android Settings all send the app to the background.
@@ -2682,7 +2669,7 @@ func _run_tour(dir: String) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			only = a.substr(7)
-	var steps := ["menu", "vs_ai", "pass_play", "controls", "settings", "help", "practice", "top", "aim", "pro_dial", "orbit_ring", "trackpad", "crank", "ghost_target", "thumbstick", "phone_cue", "jump", "world_ar", "match_vs", "debug", "results", "ar", "input", "ar_blocked", "safe_area", "ios_check", "account", "hand", "rail_cue", "sound", "adjust", "music", "rematch", "lang", "ballsets", "loading", "notices", "scenes", "breakpos", "wheelzone", "ar_scene", "cues", "tables", "icons", "rewards", "online", "standin", "world", "options", "share", "update", "tutorial", "tut_lang", "pausemenu", "chest", "cueballs", "drawer", "pockets", "cushions", "feed", "freelook", "lang_feed", "lang_ads", "packages", "perf", "store", "breakview", "pkbake", "startaim", "placeturn", "pkcorner", "adsample", "loadvideo", "lang_name", "inplace", "leave", "lang_leave", "readyup", "lang_signin", "autosign", "assets", "combos", "analytics", "lang_consent"]
+	var steps := ["menu", "vs_ai", "pass_play", "controls", "settings", "help", "practice", "top", "aim", "pro_dial", "orbit_ring", "trackpad", "crank", "ghost_target", "thumbstick", "jump", "world_ar", "match_vs", "debug", "results", "ar", "input", "ar_blocked", "safe_area", "ios_check", "account", "hand", "rail_cue", "sound", "adjust", "music", "rematch", "lang", "ballsets", "loading", "notices", "scenes", "breakpos", "wheelzone", "ar_scene", "cues", "tables", "icons", "rewards", "online", "standin", "world", "options", "share", "update", "tutorial", "tut_lang", "pausemenu", "chest", "cueballs", "drawer", "pockets", "cushions", "feed", "freelook", "lang_feed", "lang_ads", "packages", "perf", "store", "breakview", "pkbake", "startaim", "placeturn", "pkcorner", "adsample", "loadvideo", "lang_name", "inplace", "leave", "lang_leave", "readyup", "lang_signin", "autosign", "assets", "combos", "analytics", "lang_consent", "menu_after", "spectate"]
 	for s in steps:
 		if only != "" and not (s in only.split(",")):
 			continue
@@ -2919,31 +2906,31 @@ func _tour_step(dir: String, s: String) -> void:
 					await _shot(dir, "jump")
 			print("JUMP %s (peak %.1f cm)" % ["PASS" if peak > 0.02 else "FAIL", peak * 100.0])
 		"account":
-			# 29 Nov 2026 (Randy: "make it so it auto signs in with apple or google play... No manual email or authority
-			# sign in other then this"): the only way in is the phone's game account. Against the in-memory server (which
-			# still has Google, Facebook and Apple on) and the sign-in stand-in: Play Online's button signs in with Google
-			# Play Games; the username (checked by the phone and the server); never an email or password field, or any
-			# other sign-in button; Settings (username, Change, signed in with, delete without a password); a "second
-			# phone" gets the account's progress from Settings' button, which signs in at once; what is said when the
-			# sign-in doesn't work; a player waiting on another version is mentioned.
+			# 30 Nov 2026 (Randy: "auto sign in to the apple account... there shouldnt be any sign up / sign in screen
+			# shown... both on apple & google play versions" + "please prompt users to create a username still"): against
+			# the in-memory server (Google, Facebook and Apple still on) and the sign-in stand-in (Android: Google Play
+			# Games). Play Online is always "Find a match" (with the player rules line); the search signs in by itself
+			# (the phone shows nothing) and a new account is asked for its username once; Settings (username, Change,
+			# signed in with, no Sign out, delete without a password); a second phone signs in by itself at the start;
+			# an email account from before moves to Play Games; a phone without a game account plays as a guest; a player
+			# waiting on another version is mentioned. Never an email or password field, or any sign-in button.
 			var srv = load("res://tests/fake_server.gd").new()
 			Net.fake = srv
 			_end_match()
 			var keep_pr: Dictionary = Game.progress.duplicate(true)
-			var keep_auto = Game.settings.get("auto_sign_in", true)
-			Game.set_s("auto_sign_in", true)
+			var keep_wr := Game.world_ready
 			Net.platforms = {}
+			Net.set("_auto_at", -1000.0)
 			var sp = load("res://tests/signin_standin.gd").new()
 			Net.platform_plugin = sp
 			Net.signin_plugin = sp
 			var res := []
-			var cont := L.t("Continue with %s") % "Google Play Games"
 			var said := func() -> String: return str((_screen.get("_msg") as Label).text) if _screen is AccountScreen else ""
 			var name_try := func(n: String) -> void:
 				(_screen.find_child("AccountUsername", true, false) as LineEdit).text = n
 				_screen.call("_submit")
-			var no_email := func() -> bool:
-				# nothing to type an email or a password in, and no other sign-in, on the screen shown
+			var no_signin := func() -> bool:
+				# nothing to type an email or a password in, and no sign-in button, on the screen shown
 				for e in _screen.find_children("*", "LineEdit", true, false):
 					var le := e as LineEdit
 					if le.is_visible_in_tree() and (le.secret or le.virtual_keyboard_type == LineEdit.KEYBOARD_TYPE_EMAIL_ADDRESS
@@ -2951,10 +2938,12 @@ func _tour_step(dir: String, s: String) -> void:
 						return false
 				for b in _screen.find_children("*", "Button", true, false):
 					var t := (b as Button).text
-					for w in ["Google", "Facebook", "Apple", "Create account", "Log in", "I already have an account", "Email"]:
-						if t.contains(w) and t != cont:
+					for w in ["Google", "Facebook", "Apple", "Game Center", "Create account", "Log in", "Sign in", "Sign out", "Continue with", "Email"]:
+						if t.contains(w) or t.contains(L.t(w)):
 							return false
 				return true
+			var status := func() -> String: return str((_screen.get("_status") as Label).text) if _screen is MenuScreens.OnlineScreen else ""
+			Game.world_ready = "studio"
 			# a phone that has been playing without an account
 			Game.progress = Game.fresh_progress()
 			Game.progress["xp"] = 1200
@@ -2967,18 +2956,21 @@ func _tour_step(dir: String, s: String) -> void:
 			go("online")
 			await _wait(0.4)
 			var find: Button = _screen.get("_find")
-			res.append(["Play Online without an account: one button, 'Continue with Google Play Games' (no email, no other sign-in)",
-				not Net.signed_in() and find.text == cont and no_email.call()])
-			await _shot(dir, "account_online_ask")
+			var rules_row: Control = _screen.find_child("OnlineRules", true, false)
+			res.append(["Play Online without an account: 'Find a match', the player rules line and link under it, no sign-in button or field",
+				not Net.signed_in() and find.text == "Find a match" and rules_row != null and rules_row.is_visible_in_tree()
+				and _screen.find_child("OnlineRulesLink", true, false) != null and no_signin.call()])
+			await _shot(dir, "account_online")
 			find.pressed.emit()
-			await _wait(1.0)
+			await _wait(1.2)
 			var uf: LineEdit = _screen.find_child("AccountUsername", true, false) if _screen else null
-			res.append(["... it signs in with Play Games: a new account with this phone's player and its 1,200 XP", Net.signed_in() and Net.provider() == "playgames"
-				and srv.accounts.has("playgames:701") and str(Game.progress["player"]) == anon and Game.xp() == 1200])
-			res.append(["... then the username, the Play Games name suggested ('PoolKing'), the rules line under it, nothing else to fill in",
-				_screen is AccountScreen and int(_screen.get("mode")) == AccountScreen.Mode.NAME and uf != null and uf.text == "PoolKing"
-				and (_screen.find_child("AccountRules", true, false) as Control).is_visible_in_tree()
-				and _screen.find_child("AccountRulesLink", true, false) != null and no_email.call()])
+			var ps: Array = sp.last("platformSignIn")
+			res.append(["... the search signs in with Play Games by itself (its own screen not allowed): a new account with this phone's player and its 1,200 XP",
+				ps.size() == 3 and ps[2] == false and Net.signed_in() and Net.provider() == "playgames" and srv.accounts.has("playgames:701")
+				and str(Game.progress["player"]) == anon and Game.xp() == 1200])
+			res.append(["... then the username is asked once, the Play Games name filled in ('PoolKing'), the rules line under it, nothing else",
+				_screen is AccountScreen and uf != null and uf.text == "PoolKing" and (_screen.find_child("AccountRules", true, false) as Control).is_visible_in_tree()
+				and _screen.find_child("AccountRulesLink", true, false) != null and no_signin.call()])
 			await _shot(dir, "account_create")
 			name_try.call("f u. ck")
 			await _wait(0.2)
@@ -3001,28 +2993,28 @@ func _tour_step(dir: String, s: String) -> void:
 				and Rect2(Vector2.ZERO, ui_root.size).encloses(pill_r) and pill_r.size.x < ui_root.size.x * 0.8])
 			await _shot(dir, "account_online_signed_in")
 			# 29 Nov 2026 (Randy's iPhone): the server answers "no" to the search -> not "check your internet"
-			if Game.world_ready == "":
-				Game.world_ready = "studio"
 			srv.refuse["queue"] = "storage unavailable"
 			(_screen.get("_find") as Button).pressed.emit()
 			await _wait(1.2)
-			var st_l: Label = _screen.get("_status")
 			res.append(["a search the server says no to: 'Something went wrong on the game server', not 'check your internet'",
-				st_l.text == "Something went wrong on the game server. Please try again in a moment." and not bool(_screen.get("_searching"))])
+				status.call() == "Something went wrong on the game server. Please try again in a moment." and not bool(_screen.get("_searching"))])
 			go("settings")
 			await _wait(0.4)
 			var urow: Control = _screen.find_child("SettingsUsername", true, false)
 			var who: Label = _screen.find_child("SettingsSignedIn", true, false)
-			res.append(["Settings: the username with Change, 'Signed in with Google Play Games'", urow != null and urow.is_visible_in_tree()
-				and _screen.find_child("SettingsChangeUsername", true, false) != null and who != null
-				and who.text == L.t("Signed in with %s") % "Google Play Games" and no_email.call()])
+			var has_del := false
+			for b in _screen.find_children("*", "Button", true, false):
+				has_del = has_del or (b as Button).text == "Delete account"
+			res.append(["Settings: the username with Change, 'Signed in with Google Play Games', Delete account, no Sign out or sign-in button",
+				urow != null and urow.is_visible_in_tree() and _screen.find_child("SettingsChangeUsername", true, false) != null and who != null
+				and who.text == L.t("Signed in with %s") % "Google Play Games" and has_del and no_signin.call()])
 			await _shot(dir, "account_settings")
 			# change it: a taken one, a blocked one, then a good one
 			srv.accounts["other@example.com"] = {"player": "p999", "pass": "x".sha256_text(), "username": "Cue Master", "flag": false, "rules": true}
 			(_screen.find_child("SettingsChangeUsername", true, false) as Button).pressed.emit()
 			await _wait(0.4)
-			res.append(["Change opens the username screen (username only)", _screen is AccountScreen and int(_screen.get("mode")) == AccountScreen.Mode.NAME
-				and no_email.call()])
+			res.append(["Change opens the username screen (the username only)", _screen is AccountScreen
+				and (_screen.find_child("AccountUsername", true, false) as LineEdit).text == "Pool Shark" and no_signin.call()])
 			name_try.call("cue_master")
 			await _wait(0.4)
 			res.append(["a name someone has (written differently) is taken", said.call() == NameFilter.message("taken")])
@@ -3035,45 +3027,71 @@ func _tour_step(dir: String, s: String) -> void:
 			res.append(["the new username is saved", Net.username() == "Shark Two" and str(srv.accounts["playgames:701"]["username"]) == "Shark Two"
 				and not (_screen is AccountScreen)])
 			srv.accounts.erase("other@example.com")
-			# a second phone: nothing on it yet; Settings' one button signs in to the same account
+			# a second phone: nothing on it yet; at the start it signs in to the same account by itself, nothing shown
 			Game.progress = Game.fresh_progress()
 			Game.progress_changed.emit()
 			sp.platform_answer = "pg:pgc-701\nPool King"
 			_stack.clear()
 			go("menu")
+			await _auto_sign_in()
+			await _wait(0.5)
+			res.append(["a second phone at the start: signed in by itself to the same account and player (1,200 XP, 'Shark Two'), still on the menu, 'Signed in as Shark Two'",
+				Net.signed_in() and Net.username() == "Shark Two" and str(Game.progress["player"]) == anon and Game.xp() == 1200
+				and _screen is MenuScreens.MainMenu and _toast_lbl.text == L.t("Signed in as %s") % "Shark Two"])
+			# an email account from before 29 Nov: the start moves it to Play Games, its progress with it; a new account
+			# there, so its username is asked
+			Game.progress = Game.fresh_progress()
+			await Net.sign_up("old@example.com", "secret12", "Old Timer")
+			Game.progress["xp"] = 300
+			await Net.push_progress()
+			Net.set("_auto_at", -1000.0)
+			sp.platform_answer = "pg:pgc-702-Legacy\nLegacy"
+			_stack.clear()
+			go("menu")
+			await _auto_sign_in()
+			await _wait(0.5)
+			uf = _screen.find_child("AccountUsername", true, false) if _screen else null
+			res.append(["an email account from before: moved to Play Games at the start (300 XP with it), its username asked ('Legacy' filled in)",
+				Net.provider() == "playgames" and Net.email() == "" and srv.accounts.has("playgames:702") and Game.xp() == 300
+				and _screen is AccountScreen and uf != null and uf.text == "Legacy"])
+			(_screen.find_child("AccountLater", true, false) as Button).pressed.emit()
+			await _wait(0.3)
+			# no game account on the phone: nothing shown at the start; Settings says where to sign in; online as a guest
+			Game.progress = Game.fresh_progress()
+			Game.progress_changed.emit()
+			Net.set("_auto_at", -1000.0)
+			sp.platform_answer = "none"
+			_stack.clear()
+			go("menu")
+			await _auto_sign_in()
+			await _wait(0.4)
+			res.append(["no game account on the phone: at the start nothing is shown, the menu stays", _screen is MenuScreens.MainMenu and not Net.signed_in()])
 			go("settings")
 			await _wait(0.4)
-			var sib: Button = _screen.find_child("SettingsSignIn", true, false)
-			res.append(["Settings, not signed in: one button, 'Continue with Google Play Games' (no Create account / Log in)",
-				sib != null and sib.text == cont and no_email.call()])
-			await _shot(dir, "account_settings_signed_out")
-			if sib:
-				sib.pressed.emit()
-			await _wait(1.5)
-			res.append(["... it signs in at once: the same account and player, the account's progress (1,200 XP), back in Settings",
-				Net.signed_in() and Net.username() == "Shark Two" and str(Game.progress["player"]) == anon and Game.xp() == 1200
-				and _screen is SettingsScreens.SettingsScreen])
-			# when the sign-in doesn't work: the reason, on the account screen; the button stays
-			Net.log_out()
-			Game.set_s("auto_sign_in", true)
-			for c in [["none", L.t("Sign in to %s on this phone, then try again.") % "Google Play Games"], ["cancel", L.t("Sign-in was cancelled.")],
-					["error:boom", L.t("Something went wrong with the sign-in.")]]:
-				sp.platform_answer = c[0]
-				_stack.clear()
-				go("menu")
-				go("account")
-				await _wait(0.3)
-				var gb: Button = _screen.find_child("AccountGo", true, false)
-				if gb:
-					gb.pressed.emit()
-				await _wait(0.9)
-				res.append(["the phone answers '%s' -> '%s', not signed in, the button still there" % [c[0], c[1]], _screen is AccountScreen
-					and said.call() == c[1] and not Net.signed_in() and gb != null and gb.text == cont and not gb.disabled and no_email.call()])
-				if c[0] == "none":
-					await _shot(dir, "account_no_game_account")
+			var how: Label = _screen.find_child("SettingsSignInHow", true, false)
+			res.append(["... Settings: 'Not signed in' and where to sign in, no button for it", how != null and how.is_visible_in_tree()
+				and how.text == L.t("Sign in to %s on this phone to keep your progress on all your phones.") % "Google Play Games"
+				and _screen.find_child("SettingsSignIn", true, false) == null and no_signin.call()])
+			await _shot(dir, "account_settings_guest")
+			_stack.clear()
+			go("menu")
+			go("online")
+			await _wait(0.4)
+			(_screen.get("_find") as Button).pressed.emit()
+			await _wait(2.0)
+			var in_q := false
+			for q in srv.queue:
+				in_q = in_q or q["player"] == str(Game.progress.get("player", ""))
+			res.append(["... Play Online: 'Find a match' searches as a guest (no account, nothing asked)", _screen is MenuScreens.OnlineScreen
+				and bool(_screen.get("_searching")) and not Net.signed_in() and Net.registered() and in_q
+				and status.call().begins_with(L.t("Looking for an opponent… %d s").split("%")[0])])
+			await _shot(dir, "account_guest_search")
+			_screen.call("_cancel")
+			await _wait(0.3)
 			# delete the account: one more tap, no password
+			Net.set("_auto_at", -1000.0)
 			sp.platform_answer = "pg:pgc-701\nPool King"
-			await Net.platform_sign_in(true)
+			await Net.auto_sign_in(true)
 			_stack.clear()
 			go("menu")
 			go("settings")
@@ -3093,9 +3111,10 @@ func _tour_step(dir: String, s: String) -> void:
 			res.append(["Delete for good -> the account and its player are gone, signed out", not srv.accounts.has("playgames:701")
 				and not srv.players.has(anon) and not Net.signed_in()])
 			# Play Online: someone is waiting on another version
-			sp.platform_answer = "pg:pgc-702-SecondShark\nSecond"
+			Net.set("_auto_at", -1000.0)
+			sp.platform_answer = "pg:pgc-703-SecondShark\nSecond"
 			Game.progress = Game.fresh_progress()
-			await Net.platform_sign_in(true)
+			await Net.auto_sign_in(true)
 			await Net.set_username("Second Shark", true)
 			var old = load("res://tests/online_ghost.gd").new()
 			old.join(srv, "Old", 40, "1.1.9")
@@ -3105,8 +3124,7 @@ func _tour_step(dir: String, s: String) -> void:
 			await _wait(0.3)
 			_screen.call("_search")
 			await _wait(2.5)
-			var st := str((_screen.get("_status") as Label).text)
-			res.append(["a player on another version is mentioned while searching", st.contains("another version: 1")])
+			res.append(["a player on another version is mentioned while searching", status.call().contains(L.t("Players waiting on another version: %d. Update both phones to the latest version.").split("%")[0])])
 			await _shot(dir, "account_other_version")
 			_screen.call("_cancel")
 			await _wait(0.3)               # let the last calls land on this test's server
@@ -3116,7 +3134,7 @@ func _tour_step(dir: String, s: String) -> void:
 			Net.platforms = {}
 			Net.fake = null
 			Game.progress = keep_pr
-			Game.set_s("auto_sign_in", keep_auto)
+			Game.world_ready = keep_wr
 			Game.request_save()
 			_stack.clear()
 			go("menu")
@@ -3588,19 +3606,22 @@ func _tour_step(dir: String, s: String) -> void:
 				print("  %s  %s" % ["ok  " if r[1] else "FAIL", r[0]])
 			print("READYUP %s" % ("PASS" if all_ok else "FAIL"))
 		"autosign":
-			# 26 Nov 2026 (Randy: "I kind of like among us's sign in which auto logs in the player with their apple or google
-			# play account etc." + "they should still be prompted to create a name though"): at the start a phone that
-			# isn't signed in signs in with its Google Play Games / Game Center account by itself; new -> username.
+			# 30 Nov 2026 (Randy: "i wanted the game to auto sign in to the apple account... there should not be any account
+			# similar to how among us does it... there shouldnt be any sign up / sign in screen shown... both on apple &
+			# google play versions" + "please prompt users to create a username still"): at the start the phone's game
+			# account signs in by itself, the phone showing no screen of its own either; only a new account is asked for
+			# its username; a phone without one, or a server with it off, stays on the menu and plays as a guest; back in
+			# front (after signing in to Game Center in the phone's Settings) it tries again.
 			var srv = load("res://tests/fake_server.gd").new()
 			Net.fake = srv
 			_end_match()
 			var keep_pr: Dictionary = Game.progress.duplicate(true)
-			var keep_auto = Game.settings.get("auto_sign_in", true)
+			var keep_wr := Game.world_ready
 			Game.progress = Game.fresh_progress()
-			Game.set_s("ar_mode", "studio")
-			Game.set_s("auto_sign_in", true)
+			Game.world_ready = "studio"
 			Net.platforms = {}
 			Net.facebook_on = false
+			Net.set("_auto_at", -1000.0)
 			var sp = load("res://tests/signin_standin.gd").new()
 			Net.platform_plugin = sp
 			Net.signin_plugin = sp
@@ -3609,95 +3630,71 @@ func _tour_step(dir: String, s: String) -> void:
 				res.append([what + ("  " + info if info != "" else ""), good])
 			await Net.ensure_player()
 			Game.progress["xp"] = 140
-			# --- Android, first start: Play Games signs in by itself -> a new account -> the username, suggested
+			# --- Android, first start: Play Games signs in by itself -> a new account -> its username, asked once
 			sp.platform_answer = "pg:pgc-501-KaiLee\nKai Lee"
 			_stack.clear()
 			go("menu")
-			var t0 := Time.get_ticks_msec()
 			await _auto_sign_in()
 			await _wait(0.5)
 			var sc: Control = _screen
 			var uf: LineEdit = sc.find_child("AccountUsername", true, false) if sc else null
 			var ps: Array = sp.last("platformSignIn")
-			chk.call("start, not signed in: Play Games asked (the server's client id, its own screen allowed), signed in, a new account with this phone's 140 XP",
-				ps.size() == 3 and ps[1] == srv.google_client_id and ps[2] == true and Net.signed_in() and Net.provider() == "playgames"
+			chk.call("first start: Play Games asked without a screen of its own (the server's client id), signed in, a new account with this phone's 140 XP",
+				ps.size() == 3 and ps[1] == srv.google_client_id and ps[2] == false and Net.signed_in() and Net.provider() == "playgames"
 				and srv.accounts.has("playgames:501") and Game.xp() == 140, "%s %s" % [str(ps), Net.provider()])
-			chk.call("... the username asked at once, the Play Games name suggested ('KaiLee'), the rules line under it",
-				sc is AccountScreen and sc.get("mode") == AccountScreen.Mode.NAME and uf != null and uf.text == "KaiLee"
-				and (sc.find_child("AccountRules", true, false) as Control).visible, uf.text if uf else "-")
+			chk.call("... the username asked at once, the Play Games name filled in ('KaiLee'), the rules line under it, no sign-in on it",
+				sc is AccountScreen and uf != null and uf.text == "KaiLee" and (sc.find_child("AccountRules", true, false) as Control).visible
+				and sc.find_child("AccountEmail", true, false) == null and sc.find_child("Social_google", true, false) == null, uf.text if uf else "-")
 			await _shot(dir, "autosign_1_name")
 			uf.text = "KaiPool"
 			(sc.find_child("AccountGo", true, false) as Button).pressed.emit()
 			await _wait(1.0)
 			chk.call("... the name chosen -> back to the menu, signed in as KaiPool", Net.username() == "KaiPool" and not (_screen is AccountScreen), Net.username())
-			# --- a sign-out on purpose: no automatic sign-in next time; the button is there
-			Net.log_out()
-			await _wait(0.3)
-			var n_before: int = sp.count("platformSignIn")
+			# --- the next start: already signed in -> nothing asked, nothing shown
+			var n0: int = sp.count("platformSignIn")
+			_toast_lbl.text = ""
 			_stack.clear()
 			go("menu")
 			await _auto_sign_in()
+			await _wait(0.4)
+			chk.call("the next start: already signed in -> Play Games not asked again, no screen, no 'Signed in' pill", sp.count("platformSignIn") == n0
+				and _screen is MenuScreens.MainMenu and Net.username() == "KaiPool" and _toast_lbl.text == "", "")
+			# --- a new account that says "Not now" to the username: Find a match asks for it again (one username to play online)
+			srv.accounts["playgames:501"]["username"] = null
+			Game.progress["username"] = ""
+			Game.progress["need_name"] = true
+			go("online")
+			await _wait(0.4)
+			(_screen.get("_find") as Button).pressed.emit()
+			await _wait(0.4)
+			chk.call("an account without a username: Find a match -> the username screen first", _screen is AccountScreen, "")
+			(_screen.find_child("AccountUsername", true, false) as LineEdit).text = "KaiPool"
+			_screen.call("_submit")
 			await _wait(0.8)
-			chk.call("signed out on purpose -> next start: no automatic sign-in, and no sign-in screen (the menu stays)",
-				sp.count("platformSignIn") == n_before and _screen is MenuScreens.MainMenu and not Net.signed_in(), "")
-			go("account")         # (Settings -> Account)
-			await _wait(0.8)
-			sc = _screen
-			var pb: Button = sc.find_child("AccountGo", true, false) if sc else null
-			chk.call("... the account screen's button is 'Continue with Google Play Games'",
-				sc is AccountScreen and pb != null and pb.text == L.t("Continue with %s") % "Google Play Games", pb.text if pb else "-")
-			chk.call("... no other way in (29 Nov 2026: no email, Google, Facebook or Apple) though the server has them on",
-				sc.find_child("Social_facebook", true, false) == null and sc.find_child("Social_google", true, false) == null
-				and sc.find_child("AccountEmail", true, false) == null and sc.find_child("AccountPassword", true, false) == null
-				and srv.providers.get("facebook", false) == true and srv.providers.get("google", false) == true, "")
-			await _shot(dir, "autosign_2_account")
-			sp.platform_answer = "pg:pgc-501\nKai Lee"
-			pb.pressed.emit()
-			await _wait(1.2)
-			chk.call("... the button -> the same account (no name asked again), back with 'Signed in as KaiPool'",
-				Net.signed_in() and Net.username() == "KaiPool" and not (_screen is AccountScreen) and Game.settings.get("auto_sign_in") == true, Net.username())
-			# --- no game account on the phone (or the player said no): no sign-in screen at the start (Randy, 26 Nov 13:50:
-			# "just auto sign in ... similar to how among us does it"); Play Online's button asks the phone's account again
-			Net.log_out()
-			Game.set_s("auto_sign_in", true)
-			for ans in ["none", "cancel"]:
+			chk.call("... chosen -> Play Online", Net.username() == "KaiPool" and _screen is MenuScreens.OnlineScreen, Net.username())
+			# --- no game account on the phone (or it says no): no screen at the start; Play Online is "Find a match" (a guest)
+			for ans in ["none", "cancel", "error:boom"]:
+				Game.progress = Game.fresh_progress()
+				Net.set("_auto_at", -1000.0)
 				sp.platform_answer = ans
 				_stack.clear()
 				go("menu")
 				await _auto_sign_in()
-				await _wait(0.6)
-				chk.call("no Play Games player ('%s') at the start -> no sign-in screen, the menu stays" % ans, _screen is MenuScreens.MainMenu and not Net.signed_in(), "")
-			sp.platform_answer = "cancel"
+				await _wait(0.5)
+				chk.call("the phone answers '%s' at the start -> no screen, the menu stays, not signed in" % ans, _screen is MenuScreens.MainMenu and not Net.signed_in(), "")
 			go("online")
-			await _wait(0.6)
-			var fb: Button = _screen.find_child("FindMatch", true, false) if _screen else null
-			if fb == null:
-				for b in _screen.find_children("*", "Button", true, false):
-					if (b as Button).text == L.t("Continue with %s") % "Google Play Games":
-						fb = b
-			chk.call("Play Online, not signed in -> its button is 'Continue with Google Play Games'", fb != null and fb.text == L.t("Continue with %s") % "Google Play Games", fb.text if fb else "-")
+			await _wait(0.4)
+			var fb: Button = _screen.get("_find")
+			chk.call("... Play Online: 'Find a match' (no sign-in button)", fb != null and fb.text == "Find a match", fb.text if fb else "-")
 			await _shot(dir, "autosign_4_online")
-			var n3: int = sp.count("platformSignIn")
-			fb.pressed.emit()
-			await _wait(1.0)
-			chk.call("... said no on the phone's screen -> still on Play Online, the button still there", sp.count("platformSignIn") == n3 + 1
-				and _screen is MenuScreens.OnlineScreen and not Net.signed_in(), "")
+			# --- back in front after signing in to the game account in the phone's Settings: it tries again, by itself
 			sp.platform_answer = "pg:pgc-501\nKai Lee"
-			fb = null
-			for b in _screen.find_children("*", "Button", true, false):
-				if (b as Button).text == L.t("Continue with %s") % "Google Play Games":
-					fb = b
-			if fb:
-				fb.pressed.emit()
-			await _wait(1.2)
-			var fb2: Button = null
-			for b in _screen.find_children("*", "Button", true, false):
-				if (b as Button).text == L.t("Find a match"):
-					fb2 = b
-			chk.call("... yes this time -> signed in as KaiPool (no name asked again), Play Online with 'Find a match'", Net.signed_in() and Net.username() == "KaiPool"
-				and _screen is MenuScreens.OnlineScreen and fb2 != null, Net.username())
-			Net.log_out()
-			Game.set_s("auto_sign_in", true)
+			Net.set("_auto_at", -1000.0)
+			var n1: int = sp.count("platformSignIn")
+			notification(NOTIFICATION_APPLICATION_RESUMED)
+			await _wait(1.0)
+			chk.call("back in front: tried again by itself -> signed in as KaiPool, nothing shown", sp.count("platformSignIn") == n1 + 1 and Net.signed_in()
+				and Net.username() == "KaiPool" and _screen is MenuScreens.OnlineScreen, Net.username())
 			# --- iPhone: Game Center
 			Net.as_ios = true
 			sp.as_android = false
@@ -3705,6 +3702,7 @@ func _tour_step(dir: String, s: String) -> void:
 			sp.platform_answer = "gc:" + JSON.stringify({"url": "https://static.gc.apple.com/public-key/gc-prod-6.cer", "sig": "ok-1", "salt": "c2FsdA==",
 				"ts": "1", "team_id": "T:_gc77", "bundle": "com.emeraldvortexgames.emeraldbreak", "alias": "Amara"})
 			Game.progress = Game.fresh_progress()
+			Net.set("_auto_at", -1000.0)
 			await Net.ensure_player()
 			_stack.clear()
 			go("menu")
@@ -3712,40 +3710,34 @@ func _tour_step(dir: String, s: String) -> void:
 			await _wait(0.6)
 			sc = _screen
 			uf = sc.find_child("AccountUsername", true, false) if sc else null
-			chk.call("iPhone: Game Center signs in by itself -> a new account, 'Amara' suggested", Net.signed_in() and Net.provider() == "gamecenter"
-				and srv.accounts.has("gamecenter:T:_gc77") and sc is AccountScreen and sc.get("mode") == AccountScreen.Mode.NAME and uf.text == "Amara", uf.text if uf else "-")
+			ps = sp.last("platformSignIn")
+			chk.call("iPhone: Game Center signs in by itself (no screen of its own) -> a new account, its username asked, 'Amara' filled in",
+				Net.signed_in() and Net.provider() == "gamecenter" and ps.size() == 3 and ps[2] == false
+				and srv.accounts.has("gamecenter:T:_gc77") and sc is AccountScreen and uf != null and uf.text == "Amara", uf.text if uf else "-")
 			await _shot(dir, "autosign_3_iphone_name")
-			chk.call("Settings would say 'Signed in with Game Center'", L.t("Signed in with %s") % Net.provider_name(Net.provider()) == L.t("Signed in with %s") % "Game Center", "")
-			# --- the server has the platform off: not asked at the start; Play Online's button says something went wrong
-			Net.log_out()
-			Game.set_s("auto_sign_in", true)
+			(sc.find_child("AccountLater", true, false) as Button).pressed.emit()
+			await _wait(0.3)
+			chk.call("... 'Not now' -> the menu; Settings would say 'Signed in with Game Center'", _screen is MenuScreens.MainMenu
+				and L.t("Signed in with %s") % Net.provider_name(Net.provider()) == L.t("Signed in with %s") % "Game Center", "")
+			# --- the server has the platforms off: not asked at the start, no screen; Play Online searches as a guest
+			Game.progress = Game.fresh_progress()
 			srv.platforms = {"playgames": false, "gamecenter": false}
 			Net.platforms = {}
+			Net.set("_auto_at", -1000.0)
 			var n2: int = sp.count("platformSignIn")
 			_stack.clear()
 			go("menu")
 			await _auto_sign_in()
 			await _wait(0.6)
-			chk.call("platform off on the server -> not asked, no sign-in screen", sp.count("platformSignIn") == n2 and _screen is MenuScreens.MainMenu, "")
+			chk.call("platforms off on the server -> not asked, no screen", sp.count("platformSignIn") == n2 and _screen is MenuScreens.MainMenu, "")
 			go("online")
-			await _wait(0.6)
-			var fb3: Button = null
-			var seen := []
-			for b in _screen.find_children("*", "Button", true, false):
-				seen.append((b as Button).text)
-				if (b as Button).text == L.t("Continue with %s") % "Game Center":
-					fb3 = b
-			if fb3 == null:
-				print("  (Play Online buttons: %s on %s)" % [str(seen), _screen.get_class() if _screen else "-"])
-			var had_fb3 := fb3 != null
-			var n4: int = sp.count("platformSignIn")
-			if fb3:
-				fb3.pressed.emit()
-				await _wait(0.8)
-			var st3 := str((_screen.get("_status") as Label).text) if _screen is MenuScreens.OnlineScreen else ""
-			chk.call("... Play Online's button is still 'Continue with Game Center': pressed -> 'Something went wrong with the sign-in.', nothing asked, still on Play Online",
-				had_fb3 and _screen is MenuScreens.OnlineScreen and st3 == L.t("Something went wrong with the sign-in.") and sp.count("platformSignIn") == n4
-				and not Net.signed_in(), st3)
+			await _wait(0.4)
+			(_screen.get("_find") as Button).pressed.emit()
+			await _wait(2.0)
+			chk.call("... Find a match searches as a guest", _screen is MenuScreens.OnlineScreen and bool(_screen.get("_searching")) and not Net.signed_in()
+				and sp.count("platformSignIn") == n2, str((_screen.get("_status") as Label).text))
+			_screen.call("_cancel")
+			await _wait(0.3)
 			Net.as_ios = false
 			Net.platform_plugin = null
 			Net.signin_plugin = null
@@ -3753,7 +3745,7 @@ func _tour_step(dir: String, s: String) -> void:
 			Net.fake = null
 			Net.set("_save_in", -1.0)
 			Game.progress = keep_pr
-			Game.set_s("auto_sign_in", keep_auto)
+			Game.world_ready = keep_wr
 			Game.request_save()
 			_stack.clear()
 			go("menu")
@@ -3763,11 +3755,11 @@ func _tour_step(dir: String, s: String) -> void:
 				print("  %s  %s" % ["ok  " if r[1] else "FAIL", r[0]])
 			print("AUTOSIGN %s" % ("PASS" if all_ok else "FAIL"))
 		"lang_signin":
-			# 29 Nov 2026 (only the phone's game account signs in): the sign-in texts in every language, as on Android
-			# (Google Play Games) and on an iPhone (Game Center): the account screen (the line, the button, "Signing in…",
-			# each reason it can fail), the username screen, Play Online's button, Settings signed out, and Settings
-			# signed in (Signed in with ..., deleting without a password). The sign-in line must be this language's
-			# (not the English one). --langs=de,ta; pictures for en, ta, ar (--allshots for all)
+			# 30 Nov 2026 (the game signs in by itself; only a new account's username is asked): the account texts in every
+			# language, as on Android (Google Play Games) and on an iPhone (Game Center): the username screen, Play Online
+			# (Find a match, the player rules line, the server's "no"), Settings as a guest (where to sign in: must be this
+			# language's, not the English line) and signed in (deleting without a password), and How to Play (Aiming).
+			# --langs=de,ta; pictures for en, ta, ar (--allshots for all)
 			var langs := Loc.codes()
 			var all_shots := OS.get_cmdline_user_args().has("--allshots")
 			for arg in OS.get_cmdline_user_args():
@@ -3778,14 +3770,15 @@ func _tour_step(dir: String, s: String) -> void:
 			Net.fake = srv
 			_end_match()
 			var keep_pr: Dictionary = Game.progress.duplicate(true)
-			Game.progress = Game.fresh_progress()
 			var sp = load("res://tests/signin_standin.gd").new()
+			sp.platform_answer = "none"
 			Net.platform_plugin = sp
 			Net.platforms = {}
 			await Net.fetch_providers()
 			await Net.ensure_player()
-			var en_line := "Sign in with %s to play online and keep your progress on all your phones."
+			var en_how := "Sign in to %s on this phone to keep your progress on all your phones."
 			for code in langs:
+				print("LANGSIGNIN %s at %d s" % [code, Time.get_ticks_msec() / 1000])
 				Loc.set_language(code)
 				for ios in [false, true]:
 					Net.as_ios = ios
@@ -3795,56 +3788,61 @@ func _tour_step(dir: String, s: String) -> void:
 					Game.progress["provider"] = ""
 					Game.progress["email"] = ""
 					Game.progress["username"] = ""
+					# Settings as a guest
 					_stack.clear()
-					go("account")
-					await _wait(0.5)
-					var intro: Label = _screen.find_child("AccountIntro", true, false)
-					if code != "en" and (intro == null or intro.text == en_line % pname or not intro.text.contains(pname)):
+					go("settings")
+					await _wait(0.4)
+					var how: Label = _screen.find_child("SettingsSignInHow", true, false)
+					if how == null or not how.text.contains(pname) or (code != "en" and how.text == en_how % pname):
 						problems += 1
-						print("  NOT THIS LANGUAGE'S [%s/signin_%s] %s" % [code, tag, intro.text.substr(0, 70) if intro else "-"])
-					problems += _audit_text(code, "signin_%s" % tag, _screen)
+						print("  NOT THIS LANGUAGE'S [%s/settings_guest_%s] %s" % [code, tag, how.text.substr(0, 70) if how else "-"])
+					problems += _audit_text(code, "settings_guest_%s" % tag, _screen)
 					if pic:
-						await _shot(dir, "lsi_%s_%s_account" % [code, tag])
-					_screen.call("_say", "Signing in…")
-					await _wait(0.05)
-					problems += _audit_text(code, "signin_%s_busy" % tag, _screen)
-					for r in [{"error": "none"}, {"error": "cancelled"}, {"error": "failed"}, {"error": "offline"}]:
-						_screen.call("_say", AccountScreen.why(r), true)
-						await _wait(0.05)
-						problems += _audit_text(code, "signin_%s_%s" % [tag, r["error"]], _screen)
-						if pic and r["error"] == "none":
-							await _shot(dir, "lsi_%s_%s_none" % [code, tag])
+						await _shot(dir, "lsi_%s_%s_settings_guest" % [code, tag])
+					if ios:
+						continue          # (the rest has no platform name in it)
+					# Play Online, and the server's "no"
 					_stack.clear()
 					go("online")
-					await _wait(0.5)
-					problems += _audit_text(code, "online_%s" % tag, _screen)
-					_stack.clear()
-					go("settings")
-					await _wait(0.5)
-					problems += _audit_text(code, "settings_out_%s" % tag, _screen)
+					await _wait(0.4)
+					problems += _audit_text(code, "online", _screen)
+					_screen.call("_say", "Something went wrong on the game server. Please try again in a moment.")
+					await _wait(0.05)
+					problems += _audit_text(code, "online_server_no", _screen)
 					if pic:
-						await _shot(dir, "lsi_%s_%s_settings_out" % [code, tag])
-					# signed in with this phone's game account: Settings and deleting (no password)
-					Game.progress["provider"] = "gamecenter" if ios else "playgames"
+						await _shot(dir, "lsi_%s_online" % code)
+					# the username screen (a new account's)
+					Game.progress["provider"] = "playgames"
+					Game.progress["need_name"] = true
+					Net.name_suggestion = "PoolKing"
+					_stack.clear()
+					go("account_name")
+					await _wait(0.4)
+					problems += _audit_text(code, "username", _screen)
+					if pic:
+						await _shot(dir, "lsi_%s_username" % code)
+					# Settings signed in: deleting (no password)
 					Game.progress["username"] = "Pool Shark"
+					Game.progress["need_name"] = false
 					_stack.clear()
 					go("settings")
-					await _wait(0.5)
+					await _wait(0.4)
 					for b in _screen.find_children("*", "Button", true, false):
 						if (b as Button).text == "Delete account":
 							(b as Button).pressed.emit()
 					await _wait(0.3)
-					problems += _audit_text(code, "settings_in_%s" % tag, _screen)
-					if pic and ios:
-						await _shot(dir, "lsi_%s_%s_settings_in" % [code, tag])
+					problems += _audit_text(code, "settings_in", _screen)
+					if pic:
+						await _shot(dir, "lsi_%s_settings_in" % code)
 					_stack.clear()
-					go("account_name")
+					go("help")
 					await _wait(0.4)
-					problems += _audit_text(code, "name_%s" % tag, _screen)
+					problems += _audit_text(code, "help", _screen)
 			Loc.set_language("en")
 			Net.as_ios = false
 			Net.platform_plugin = null
 			Net.platforms = {}
+			Net.name_suggestion = ""
 			Net.fake = null
 			Net.set("_save_in", -1.0)
 			Game.progress = keep_pr
@@ -4542,7 +4540,7 @@ func _tour_step(dir: String, s: String) -> void:
 				var guide_seen := false      # 28 Nov 2026: the tutorial draws no aim guide of its own (it had the ghost ball)
 				while tut and is_instance_valid(tut) and tut.get_node_or_null("TutorialEnd") == null and Time.get_ticks_msec() - t0 < (14400000 if movie else 900000) and shots < 30:
 					await _wait(0.2)
-					if game != null and not bool(game.get("_warming")) and (game.guide_override >= 0 or int(game.aim_guide.assist) != int(Game.get_s("aim_guide"))):
+					if game != null and not bool(game.get("_warming")) and (game.guide_override >= 0 or int(game.aim_guide.assist) != AimGuide.Guide.OFF):
 						guide_seen = true
 					if tut.get("_busy") or game.state == PoolGame.State.ROLLING:
 						continue
@@ -4614,7 +4612,7 @@ func _tour_step(dir: String, s: String) -> void:
 								game.fast_forward()
 				var end_n: Node = tut.get_node_or_null("TutorialEnd") if tut and is_instance_valid(tut) else null
 				res.append(["version %d (%s): every objective met in turn, %d shots" % [v, Tutorial.VERSIONS[v]["name"], shots], end_n != null and Game.tutorial_done()])
-				res.append(["version %d: no aim guide of its own, the cue alone shows the aim (Settings -> Aim guide: %d)" % [v, int(Game.get_s("aim_guide"))], not guide_seen])
+				res.append(["version %d: no aim guide of its own, the cue alone shows the aim" % v, not guide_seen])
 				await _wait(0.8)
 				await _shot(dir, "tutorial_v%d_end" % v)
 				if end_n:
@@ -6046,7 +6044,13 @@ func _tour_step(dir: String, s: String) -> void:
 					if pks == null:
 						pks = _screen.find_child("PackageWait", true, false)
 					var chest: Control = _screen.find_child("XpChest", true, false)
-					var want := L.t("No packages to open") if pc_case == "none" else (L.t("Ready!") if pc_case == "ready" else "")
+					if pc_case == "none":
+						# 30 Nov 2026 (Randy: "only make the gift icon visible when a gift is available"): no tile at all
+						pcchk.call("%s, none: no packages -> no packages tile, the XP chest still there" % pc_l, pkb == null and chest != null)
+						if pc_l in ["en", "id"]:
+							await _shot(dir, "pkcorner_%s_%s" % [pc_l, pc_case])
+						continue
+					var want := L.t("Ready!") if pc_case == "ready" else ""
 					pcchk.call("%s, %s: the tile says %s and %s" % [pc_l, pc_case, L.t("Packages"), want if want != "" else "the time left"],
 						pkb != null and pkt != null and pks != null and pkt.text == L.t("Packages") and (pks.text == want if want != "" else pks.text.contains(":")),
 						pks.text if pks else "")
@@ -7994,6 +7998,152 @@ func _tour_step(dir: String, s: String) -> void:
 			await _wait(0.5)
 			await _shot(dir, "debug")
 			close_debug()
+		"spectate":
+			# 30 Nov 2026 (Randy: "please make the view while spectating the opponent a side view of the table, dragging it
+			# rotates the table, and pinching together zooms in and pinching out zooms out. this view resets every time the
+			# view switches to the view of the opponent ... at the height of a person who is around 5"11 ... the whole table
+			# and some edge is visible so when its rotated, at default zoom, the whole table stays visible" + "1 finger to
+			# rotate but 2 fingers to zoom, and start the view at the side of the table with the middle of the table
+			# centered"): Play in place against the CPU, the CPU's turn held still while the view is checked.
+			var res := []
+			Game.world_ready = "studio"
+			Game.set_s("ar_mode", "studio")
+			start_match({"mode": "versus", "vs_ai": true, "ai_level": 1})
+			await _wait(3.0)
+			game.set_process(false)
+			stage.set_view(Stage.View.AIM)
+			game.current = 1
+			game._start_turn()
+			await _wait(2.0)
+			var cam: Camera3D = stage.studio_cam
+			var vps := get_viewport().get_visible_rect().size
+			var corners_in := func() -> bool:
+				var half: Vector2 = stage.table_view.outer_size() * 0.5
+				for sx in [-1.0, 1.0]:
+					for sz in [-1.0, 1.0]:
+						var wp: Vector3 = stage.table_root.global_transform * Vector3(sx * half.x, stage.table_view.rail_height, sz * half.y)
+						var sp := cam.unproject_position(wp)
+						if cam.is_position_behind(wp) or sp.x < 0.0 or sp.y < 0.0 or sp.x > vps.x or sp.y > vps.y:
+							return false
+				return true
+			var mid := cam.unproject_position(stage.table_root.global_position)
+			var yaw0: float = stage.get("_want_yaw")
+			var side := absf(wrapf(yaw0, -PI, PI)) < 0.01 or absf(absf(wrapf(yaw0, -PI, PI)) - PI) < 0.01
+			res.append(["the CPU's turn: the spectator view, from the side of the table (yaw %.2f)" % yaw0, stage.view == Stage.View.SPECTATE and side])
+			res.append(["... the eyes at a 5'11\" player's height: %.2f m above the floor" % cam.global_position.y, absf(cam.global_position.y - Stage.SPECTATE_EYE) < 0.03])
+			res.append(["... looking down at the middle of the table, in the middle of the screen (%s)" % str(mid), mid.distance_to(vps * 0.5) < vps.y * 0.03
+				and cam.global_position.y > stage.table_root.global_position.y])
+			res.append(["... the whole table on the screen", corners_in.call()])
+			await _shot(dir, "spectate_1_start")
+			# turned all the way round at the starting zoom: the whole table stays on the screen
+			var all_in := true
+			var keep_y: float = stage.get("_want_yaw")
+			for k in 24:
+				stage.set("_want_yaw", keep_y + k * PI / 12.0)
+				stage.call("_snap_orbit")
+				all_in = all_in and corners_in.call()
+			stage.set("_want_yaw", keep_y)
+			stage.call("_snap_orbit")
+			res.append(["... turned all the way round (every 15 degrees) at the starting zoom: the whole table stays on the screen", all_in])
+			# one finger: turns it
+			var t := InputEventScreenTouch.new()
+			t.index = 0
+			t.position = Vector2(700, 600)
+			t.pressed = true
+			stage.handle_gesture(t)
+			for i in 10:
+				var d := InputEventScreenDrag.new()
+				d.index = 0
+				d.position = Vector2(700 + 30 * (i + 1), 600)
+				stage.handle_gesture(d)
+			t.pressed = false
+			t.position = Vector2(1000, 600)
+			stage.handle_gesture(t)
+			var yaw1: float = stage.get("_want_yaw")
+			res.append(["one finger dragged 300 px: the view turns round the table (%.2f rad)" % (yaw1 - keep_y), absf((yaw1 - keep_y) + 1.8) < 0.01
+				and absf(float(stage.get("_want_dist")) - float(stage.get("_spec_dist"))) < 0.001])
+			await _wait(1.5)
+			res.append(["... the middle of the table still in the middle of the screen, the whole table on it", cam.unproject_position(stage.table_root.global_position).distance_to(vps * 0.5) < vps.y * 0.03
+				and corners_in.call()])
+			await _shot(dir, "spectate_2_turned")
+			# two fingers pinched together: zooms in; apart: zooms out
+			var d0: float = stage.get("_want_dist")
+			var pinch := func(a0: Vector2, b0: Vector2, a1: Vector2, b1: Vector2) -> void:
+				for pair in [[0, a0], [1, b0]]:
+					var tt := InputEventScreenTouch.new()
+					tt.index = pair[0]
+					tt.position = pair[1]
+					tt.pressed = true
+					stage.handle_gesture(tt)
+				for i in 6:
+					var f := (i + 1) / 6.0
+					for pair in [[0, a0.lerp(a1, f)], [1, b0.lerp(b1, f)]]:
+						var dd := InputEventScreenDrag.new()
+						dd.index = pair[0]
+						dd.position = pair[1]
+						stage.handle_gesture(dd)
+				for pair in [[1, b1], [0, a1]]:
+					var tu := InputEventScreenTouch.new()
+					tu.index = pair[0]
+					tu.position = pair[1]
+					tu.pressed = false
+					stage.handle_gesture(tu)
+			pinch.call(Vector2(660, 600), Vector2(1260, 600), Vector2(810, 600), Vector2(1110, 600))
+			var d1: float = stage.get("_want_dist")
+			res.append(["two fingers pinched together: zoom in (%.2f -> %.2f m)" % [d0, d1], d1 < d0 * 0.6 and absf(float(stage.get("_want_yaw")) - yaw1) < 0.05])
+			await _wait(1.5)
+			await _shot(dir, "spectate_3_zoomed_in")
+			pinch.call(Vector2(860, 600), Vector2(1060, 600), Vector2(560, 600), Vector2(1360, 600))
+			var d2: float = stage.get("_want_dist")
+			res.append(["two fingers spread apart: zoom out, no further than 1.6 times the start (%.2f m)" % d2, d2 > d1 and d2 <= float(stage.get("_spec_dist")) * Stage.SPECTATE_ZOOM.y + 0.001])
+			await _wait(1.5)
+			await _shot(dir, "spectate_4_zoomed_out")
+			# the player's turn: their own view again; the CPU's next turn: the spectator view from its start again
+			game.current = 0
+			game._start_turn()
+			await _wait(0.5)
+			res.append(["the player's turn: their own view again (the aim view; the top view while the cue ball is placed for the break)",
+				stage.view == (Stage.View.TOP if game.state == PoolGame.State.BALL_IN_HAND else Stage.View.AIM)])
+			await _wait(1.0)
+			game.current = 1
+			game._start_turn()
+			await _wait(0.2)
+			var yaw3: float = stage.get("_want_yaw")
+			var side3 := absf(wrapf(yaw3, -PI, PI)) < 0.01 or absf(absf(wrapf(yaw3, -PI, PI)) - PI) < 0.01
+			res.append(["the CPU's next turn: from the start again (the side, the starting zoom)", stage.view == Stage.View.SPECTATE and side3
+				and absf(float(stage.get("_want_dist")) - float(stage.get("_spec_dist"))) < 0.001])
+			await _wait(1.5)
+			await _shot(dir, "spectate_5_again")
+			game.set_process(true)
+			quit_to("menu")
+			var all_ok := true
+			for r in res:
+				all_ok = all_ok and r[1]
+				print("  %s  %s" % ["ok  " if r[1] else "FAIL", r[0]])
+			print("SPECTATE %s" % ("PASS" if all_ok else "FAIL"))
+		"menu_after":
+			# 30 Nov 2026 (Randy: "after the match, I don't see any XP chest or gift icons"): a match against the CPU in
+			# place, back to the menu: the corner's XP chest and packages show their pictures
+			Game.world_ready = "studio"
+			Game.set_s("ar_mode", "studio")
+			start_match({"mode": "versus", "vs_ai": true, "ai_level": 1})
+			await _wait(4.0)
+			await _shot(dir, "menu_after_0_match")
+			after_results("menu")
+			await _wait(3.0)
+			await _shot(dir, "menu_after_1_menu")
+			for pv in _screen.find_children("*", "PackageView", true, false):
+				var vp: SubViewport = pv.get("_vp")
+				var drawn := -1
+				if vp:
+					var img := vp.get_texture().get_image()
+					drawn = 0
+					for y in range(0, img.get_height(), 8):
+						for x in range(0, img.get_width(), 8):
+							if img.get_pixel(x, y).a > 0.5:
+								drawn += 1
+				print("MENUAFTER view %s flat_mode=%d flat=%s vp=%s mode=%s drawn=%d visible=%s rect=%s" % [pv.get_parent().name, PackageView.flat_mode,
+					str(pv.get("_flat") != null), str(vp != null), str(vp.render_target_update_mode) if vp else "-", drawn, str(pv.is_visible_in_tree()), str(pv.get_global_rect())])
 		"results":
 			_results = Overlays.Results.new(self, {"mode": "versus", "winner": 0, "winner_name": "Player 1", "reason": "Sank the 8!", "shots": 23, "vs_ai": true, "ai_level": 2})
 			overlay_host.add_child(_results)

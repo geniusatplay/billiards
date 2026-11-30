@@ -11,7 +11,7 @@ signal free_look_changed(on: bool)
 enum Mode { STUDIO, WORLD_AR }
 ## Walk-around AR start-up. AR is ARCore (Android) or ARKit (iPhone) or nothing: there is no gyro-only fallback.
 enum ArState { OFF, CHECKING, PERMISSION, STARTING, RUNNING, BLOCKED }
-enum View { OVERVIEW, AIM, TOP }
+enum View { OVERVIEW, AIM, TOP, SPECTATE }
 
 const STUDIO_FOV := 50.0          # vertical FOV on 16:9 and wider screens
 const WIDE_ASPECT := 16.0 / 9.0
@@ -43,6 +43,16 @@ var _want_target := Vector3.ZERO
 var _manual := false
 ## Free look (top view only, v1.1.5): the player turns, tilts, zooms and slides the camera; it never goes into the table.
 var free_look := false
+## 30 Nov 2026 (Randy: "please make the view while spectating the opponent a side view of the table, dragging it rotates
+## the table, and pinching together zooms in and pinching out zooms out. this view resets every time the view switches
+## to the view of the opponent. the opponents, the view should be above the table at the height of a person who is
+## around 5"11 so it looks natural and looking down so the tables at the middle and the whole table and some edge is
+## visible so when its rotated, at default zoom, the whole table stays visible"): View.SPECTATE, see spectate().
+const SPECTATE_EYE := 1.68         # metres above the floor: the eyes of someone 1.80 m (5'11") tall
+const SPECTATE_MARGIN := 0.86      # the table's farthest point stays inside this share of the screen, at any turn
+const SPECTATE_ZOOM := Vector2(0.45, 1.6)   # how far in / out the pinch goes, times the starting distance
+var _spec_dist := 2.6              # the starting distance (along the line of sight) for this table and screen
+var _spec_pitch := 0.35
 const FL_MIN_PITCH := deg_to_rad(14.0)
 const FL_MAX_PITCH := deg_to_rad(89.5)
 const FL_MIN_DIST := 0.28          # metres from the point looked at (life size)
@@ -883,10 +893,112 @@ func set_focus(ball_local: Vector2, aim_yaw: float) -> void:
 
 
 func set_view(v: int) -> void:
+	if v == View.SPECTATE:
+		return spectate()
 	if free_look:
 		set_free_look(false)
+	if view == View.SPECTATE:
+		_touches.clear()
 	view = v
 	_manual = false
+
+
+## The opponent's turn: the table seen from beside it, at a standing player's eye height (SPECTATE_EYE), looking down
+## at its middle, far enough back that the whole table and a little of the floor round it stay on the screen however
+## the view is turned. A finger dragged sideways turns it round the table; fingers pinched together zoom in, apart
+## zoom out. Called at every opponent's turn, so it always starts from here again.
+func spectate() -> void:
+	if free_look:
+		set_free_look(false)
+	view = View.SPECTATE
+	_manual = false
+	_touches.clear()
+	_spec_frame()
+	# the long side of the table nearer the camera now (no swing round the table)
+	var base := _ar_yaw if mode != Mode.STUDIO else 0.0
+	var a := _closest_angle(_yaw, base)
+	var b := _closest_angle(_yaw, base + PI)
+	_want_yaw = a if absf(a - _yaw) <= absf(b - _yaw) else b
+	_want_pitch = _spec_pitch
+	_want_dist = _spec_dist
+	_want_target = table_root.global_transform * Vector3.ZERO
+
+
+## The starting distance and tilt for the spectator view: the eyes at SPECTATE_EYE above the floor, and the nearest
+## distance at which every corner of the table (at the rail tops) is inside SPECTATE_MARGIN of the screen whichever way
+## the table is turned (checked every 7.5 degrees).
+func _spec_frame() -> void:
+	var s := table_scale()
+	var half := table_view.outer_size() * 0.5 * s
+	var eye := (SPECTATE_EYE - _table_height()) * s        # eyes above the cloth
+	var rail := table_view.rail_height * s
+	var vp := get_viewport().get_visible_rect().size
+	var aspect := vp.x / maxf(vp.y, 1.0)
+	_fit_studio_fov()
+	var tv := tan(deg_to_rad(studio_cam.fov * 0.5)) * SPECTATE_MARGIN
+	var th := tv * aspect
+	var fits := func(d: float) -> bool:
+		var c := Vector3(0.0, eye, d)
+		var f := (-c).normalized()
+		var r := f.cross(Vector3.UP).normalized()
+		var u := r.cross(f)
+		for k in 24:
+			var ang := k * PI / 24.0
+			var bs := Basis(Vector3.UP, ang)
+			for sx in [-1.0, 1.0]:
+				for sz in [-1.0, 1.0]:
+					var v: Vector3 = bs * Vector3(sx * half.x, rail, sz * half.y) - c
+					var z := v.dot(f)
+					if z <= 0.05 or absf(v.dot(r)) > z * th or absf(v.dot(u)) > z * tv:
+						return false
+		return true
+	var lo := 0.3 * s
+	var hi := 12.0 * s
+	for i in 32:
+		var mid := (lo + hi) * 0.5
+		if fits.call(mid):
+			hi = mid
+		else:
+			lo = mid
+	_spec_pitch = atan2(eye, hi)
+	_spec_dist = Vector2(hi, eye).length()
+
+
+## One finger sideways turns the spectator view round the table; two fingers pinched together zoom in, apart zoom
+## out (the same way round as free look); the height never changes by itself.
+func _spectate_gesture(ev: InputEvent) -> bool:
+	if ev is InputEventScreenTouch:
+		if ev.pressed:
+			_touches[ev.index] = ev.position
+		else:
+			_touches.erase(ev.index)
+		_gesture_start = {"touches": _touches.duplicate(), "dist": _want_dist, "oyaw": _want_yaw}
+		return true
+	if ev is InputEventScreenDrag:
+		if not _touches.has(ev.index):
+			return false
+		_touches[ev.index] = ev.position
+		var keys := _touches.keys()
+		if _touches.size() == 1:
+			var p0: Vector2 = _gesture_start["touches"].get(keys[0], _touches[keys[0]])
+			_want_yaw = float(_gesture_start["oyaw"]) - (_touches[keys[0]].x - p0.x) * 0.006
+			return true
+		var a0: Vector2 = _gesture_start["touches"].get(keys[0], _touches[keys[0]])
+		var b0: Vector2 = _gesture_start["touches"].get(keys[1], _touches[keys[1]])
+		var ratio := (_touches[keys[0]] as Vector2).distance_to(_touches[keys[1]]) / maxf(a0.distance_to(b0), 1.0)
+		_want_dist = clampf(float(_gesture_start["dist"]) * ratio, _spec_dist * SPECTATE_ZOOM.x, _spec_dist * SPECTATE_ZOOM.y)
+		return true
+	if ev is InputEventMouseButton and ev.pressed:
+		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_want_dist = clampf(_want_dist * 0.9, _spec_dist * SPECTATE_ZOOM.x, _spec_dist * SPECTATE_ZOOM.y)
+			return true
+		if ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_want_dist = clampf(_want_dist / 0.9, _spec_dist * SPECTATE_ZOOM.x, _spec_dist * SPECTATE_ZOOM.y)
+			return true
+	if ev is InputEventMouseMotion and (ev.button_mask & MOUSE_BUTTON_MASK_RIGHT):
+		_want_yaw -= ev.relative.x * 0.006      # (a computer: the right button; a touch also sends a left-button one)
+		return true
+	return false
 
 
 ## Free look on / off (only in the top view). The camera starts from where it is; switching off leaves it there
@@ -1098,6 +1210,9 @@ func _update_orbit(delta: float) -> void:
 				_want_dist = 0.95 * s * _zoom()
 			View.TOP:
 				_top_frame()
+			View.SPECTATE:
+				_want_target = root_xf * Vector3.ZERO     # (yaw and zoom: the player's; the tilt: the eye height's)
+				_want_pitch = _spec_pitch
 	var k := 1.0 - exp(-delta * 6.0)
 	_yaw = lerp_angle(_yaw, _want_yaw, k)
 	_pitch = lerpf(_pitch, _want_pitch, k)
@@ -1337,6 +1452,8 @@ func _reanchor() -> void:
 func handle_gesture(ev: InputEvent) -> bool:
 	if free_look and not adjusting:
 		return _free_look_gesture(ev)
+	if view == View.SPECTATE and not adjusting and (mode == Mode.STUDIO or aim_cam_override):
+		return _spectate_gesture(ev)
 	if ev is InputEventScreenTouch:
 		if ev.pressed:
 			_touches[ev.index] = ev.position
