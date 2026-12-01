@@ -223,6 +223,9 @@ static func names(list: Array) -> Array:
 
 
 static func cue(id: String) -> Dictionary:
+	for e in Cues.CANDIDATES:     # designs waiting for Randy's pick: only the preview tour asks for these
+		if e["id"] == id:
+			return e
 	return find(CUES, id)
 
 

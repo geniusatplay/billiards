@@ -655,7 +655,7 @@ func migrate_levels_117() -> void:
 		var got := clampi(l_old - 20 * (r - 1), 0, 20)          # packages of this rarity received before
 		var opened := maxi(0, got - (queued[r] as Array).size())
 		var levels: Array = []
-		for l in range(XP.PER_RARITY * (r - 1) + 1, mini(XP.PER_RARITY * r, l_new) + 1):
+		for l in range(XP.PER_RARITY * (r - 1) + 1, mini(XP.PER_RARITY * r if r < 5 else XP.MAX_LEVEL, l_new) + 1):
 			levels.append(l)
 		var waiting := levels.slice(mini(opened, levels.size()))
 		for i in waiting.size():

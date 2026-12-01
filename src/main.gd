@@ -450,7 +450,7 @@ func start_match(cfg: Dictionary) -> void:
 			stage.remove_meta(k)       # (left by a match that ended while placing or rolling)
 	# 30 Nov 2026 (Randy: "the online scenes should be random"): an online match (or its stand-in) is in a random scene,
 	# the same on both phones (from the match's number); the other modes in the player's own (Choose Gear)
-	if cfg.get("online", false) or cfg.has("fill_in"):
+	if (cfg.get("online", false) or cfg.has("fill_in")) and not cfg.get("keep_scene", false):    # (keep_scene: the PvP pictures)
 		var net_m = cfg.get("net", null)
 		stage.set_match_scene(Catalog.online_scene(int(net_m.match_id) if net_m != null else -1))
 	stage.new_match_scene()   # (only shows with "Scene background in AR" on, once the table is placed)
@@ -1420,6 +1420,7 @@ func _store_combos(dir: String) -> void:
 	var resume := false
 	var sweep := false
 	var pairs: Array = []      # --pairs=scene__table,...: exactly these (the picks from the gallery), in this order
+	var cam_over: Array = []
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--pairs="):
 			pairs = Array(a.substr(8).split(","))
@@ -1439,6 +1440,10 @@ func _store_combos(dir: String) -> void:
 			resume = true
 		elif a == "--sweep":
 			sweep = true
+		elif a.begins_with("--cam="):      # yaw,pitch°,distance,height: this camera instead of the scene's (1 Dec 2026)
+			var cv := a.substr(6).split(",")
+			if cv.size() == 4:
+				cam_over = [float(cv[0]), float(cv[1]), float(cv[2]), float(cv[3])]
 	var keep := _store_begin()
 	var lay := {}
 	if lay_path != "" and FileAccess.file_exists(lay_path):
@@ -1462,7 +1467,7 @@ func _store_combos(dir: String) -> void:
 	for st in todo:
 		var sc: String = st[0]
 		var tb: String = st[1]
-		var cam: Array = COMBO_CAM.get(sc, [0.785, 18.0, 2.5, -0.1])
+		var cam: Array = cam_over if not cam_over.is_empty() else COMBO_CAM.get(sc, [0.785, 18.0, 2.5, -0.1])
 		var name := "combo_%s__%s" % [sc, tb]
 		if resume and FileAccess.file_exists(dir.path_join(name + ".png")):
 			continue
@@ -2052,6 +2057,13 @@ const STORE_ACTION := {
 	"79": ["aimclose", "aurora", "sea", "cue_kraken", "abyss", "a", 0, "cueside"],
 	"80": ["still", "orbit", "galaxy", "cue_galaxy", "planets", "b", 0, "headon"],
 }
+## 1 Dec 2026: the world each special cue's table is shown in (the cue previews, Randy's picker, the PvP pictures), and
+## a ball set that goes with the table (the PvP pictures)
+const PICK_SCENE := {"velvet": "desert", "jade": "temple", "serpent": "grove", "aurora": "aurora", "solar": "orbit",
+	"phoenix": "forge", "circuit": "synth", "runestone": "cavern", "checkmate": "temple", "grandprix": "orbit", "tiger": "grove"}
+const PICK_BALLS := {"velvet": "gold_enamel", "jade": "kintsugi", "serpent": "scales", "aurora": "balls_aurora",
+	"solar": "planets", "phoenix": "molten", "circuit": "circuit", "runestone": "gemstone", "checkmate": "marble",
+	"grandprix": "chrome", "tiger": "wood"}
 var _store_lays := {}
 ## --pick=scene__table: every picture of this run on that table in that scene (28 Nov 2026: Randy's 9 picks, each
 ## view rendered once per pick); cues and ball sets stay as each picture has them
@@ -2261,6 +2273,161 @@ func _store_action(dir: String, id: String) -> void:
 			hud.pot_feed().clear()
 			stage.reset_manual()
 	_end_match()
+
+
+## The PvP pictures (tour step "pvp", 1 Dec 2026): see there. [rack, group, camera] per picture; every camera keeps
+## the special butt of the stick in the picture (the game's own aim view looks over it).
+const PVP_AIM := [["a", 0, "behind"], ["b", 0, "side"], ["c", 1, "butt"], ["d", 0, "shoulder"], ["b", 1, "front"]]
+const PVP_OPP := [["a", 1, "watch"], ["b", 1, "turned"], ["c", 0, "near"], ["d", 1, "behind"], ["a", 0, "high"]]
+## camera: [how far behind the white ball the camera looks (m), turn from the stick's line (rad; turned to the side
+## away from the middle of the table), distance (m), degrees up]
+const PVP_CAM := {"behind": [0.85, 0.12, 1.45, 30.0], "side": [1.0, 1.15, 1.3, 22.0], "butt": [1.2, 0.75, 0.78, 24.0],
+	"shoulder": [0.7, 0.35, 1.25, 15.0], "front": [0.45, 2.25, 1.35, 24.0],
+	"watch": [0.8, 1.35, 2.0, 34.0], "turned": [0.75, 0.75, 1.8, 30.0], "near": [0.85, 1.3, 1.4, 24.0],
+	"high": [0.75, 2.2, 1.6, 44.0]}
+
+
+func _pvp_pictures(dir: String) -> void:
+	var only_p := ""
+	var lay_file := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--cue="):
+			only_p = arg.substr(6)
+		elif arg.begins_with("--lays="):
+			lay_file = arg.substr(7)
+	var pics: Array = []     # --pics=aim_2,opp_5: only these (a camera changed after a run)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--pics="):
+			pics = Array(arg.substr(7).split(","))
+	var keep := _store_begin()
+	Game.progress["username"] = "emerald.ace"
+	var saved: Variant = null
+	if lay_file != "" and FileAccess.file_exists(lay_file):
+		saved = JSON.parse_string(FileAccess.get_file_as_string(lay_file))
+	var yaws := {"a": 0.0, "b": 0.012, "c": -0.009, "d": 0.021}
+	for k in yaws.keys():
+		if saved is Dictionary and (saved as Dictionary).has(k):
+			_store_lays[k] = _store_lay_from(saved[k])
+		else:
+			_store_lays[k] = await _store_break_layout(float(yaws[k]))
+	if lay_file != "" and not saved is Dictionary:
+		var f := FileAccess.open(lay_file, FileAccess.WRITE)
+		f.store_string(JSON.stringify({"a": _store_lay_to(_store_lays["a"]), "b": _store_lay_to(_store_lays["b"]),
+			"c": _store_lay_to(_store_lays["c"]), "d": _store_lay_to(_store_lays["d"])}))
+		f.close()
+	var n_set := 0
+	for e in Catalog.CUES + Cues.CANDIDATES:
+		if not e.has("table"):
+			continue
+		var hit := only_p == ""
+		for want in only_p.split(",", false):
+			if str(e["id"]).contains(want):
+				hit = true
+		if not hit:
+			continue
+		n_set += 1
+		var tb := str(e["table"])
+		var cue := str(e["id"])
+		var balls := str(PICK_BALLS.get(tb, "balls"))
+		_store_gear(str(PICK_SCENE.get(tb, "orbit")), tb, cue, balls)
+		var fi := FillIn.make("emerald.ace", 27, 7300 + n_set)
+		fi["cue"] = cue
+		fi["table"] = tb
+		fi["balls"] = balls
+		fi["they_break"] = false
+		var short := cue.trim_prefix("cue_x_").trim_prefix("cue_")
+		_end_match()
+		start_match({"mode": "versus", "vs_ai": true, "ai_level": int(fi["ai_level"]), "fill_in": fi, "keep_scene": true})
+		await _wait(1.5)
+		for k in PVP_AIM.size():
+			if not pics.is_empty() and not ("aim_%d" % (k + 1)) in pics:
+				continue
+			var v: Array = PVP_AIM[k]
+			var yaw := await _pvp_turn(_store_lays[v[0]], int(v[1]), 0)
+			await _pvp_aim_cam(str(v[2]), yaw, int(v[1]))
+			await _shot(dir, "pvp_%s_aim_%d" % [short, k + 1])
+			stage.reset_manual()
+		for k in PVP_OPP.size():
+			if not pics.is_empty() and not ("opp_%d" % (k + 1)) in pics:
+				continue
+			var v: Array = PVP_OPP[k]
+			var yaw := await _pvp_turn(_store_lays[v[0]], int(v[1]), 1)
+			await _pvp_opp_cam(str(v[2]), yaw, int(v[1]))
+			await _shot(dir, "pvp_%s_opp_%d" % [short, k + 1])
+			stage.reset_manual()
+		game.process_mode = Node.PROCESS_MODE_INHERIT
+		print("PVP %s: 10 pictures (%s, %s, %s, against %s)" % [cue, tb, str(PICK_SCENE.get(tb, "orbit")), balls, str(fi["name"])])
+	_store_end(keep)
+	print("PVP done")
+
+
+## The match in the middle of the game: a broken rack, `seat` to play (0 the player, 1 the opponent) on `group`, the
+## cue ball moved behind that group's easiest pot. Returns the stick's yaw. The one match is set up again for every
+## picture (a new match each time is slow on a software renderer).
+func _pvp_turn(layout: Dictionary, group: int, seat: int) -> float:
+	var th = game.get("_ai_thread")
+	if th is Thread:
+		(th as Thread).wait_to_finish()          # (the opponent's last think, never used)
+		game.set("_ai_thread", null)
+	game.set("_ai_result", {})
+	game.process_mode = Node.PROCESS_MODE_INHERIT
+	stage.reset_manual()
+	_store_place(layout)
+	game.call("_set_break", false)
+	game.rules.is_break = false
+	game.rules.ball_in_hand = false
+	game.rules.groups = [group, 1 - group] if seat == 0 else [1 - group, group]
+	game.groups_set.emit()
+	var yaw := _store_line_up(group)
+	if is_nan(yaw):
+		yaw = float(_store_best(group)[1])
+	game.current = seat
+	game.call("_start_turn")
+	await _wait(0.4)
+	if seat == 0:
+		game.control.reset_for_turn(yaw)
+	else:
+		# the opponent's stick held where they'd line it up (the stand-in's own aiming would move it on)
+		game.process_mode = Node.PROCESS_MODE_DISABLED
+		game.control.yaw = yaw
+		game.cue_view.set_skin(game.cue_skins[1])
+		game.cue_view.visible = true
+		game.cue_view.aim(game.cue_ball_pos(), yaw, game.min_elevation(yaw, Vector2.ZERO), Vector2.ZERO, 0.12)
+	return yaw
+
+
+func _pvp_aim_cam(cam: String, yaw: float, _group: int) -> void:
+	stage.set_view(Stage.View.AIM)
+	await _wait(2.0)
+	stage.call("_snap_orbit")
+	_pvp_cam(cam, yaw)
+	await _wait(1.5)
+
+
+func _pvp_opp_cam(cam: String, yaw: float, _group: int) -> void:
+	await _wait(2.0)
+	stage.call("_snap_orbit")
+	_pvp_cam(cam, yaw)
+	await _wait(1.5)
+
+
+## A PVP_CAM camera on the stick lined up from the white ball along yaw.
+func _pvp_cam(cam: String, yaw: float) -> void:
+	var c: Array = PVP_CAM[cam]
+	var aim := Vector2.from_angle(yaw)
+	var at := game.cue_ball_pos() - aim * float(c[0])
+	var turn := float(c[1])
+	var dist := float(c[2])
+	turn *= _pvp_outer(at, aim, turn, dist)
+	_store_cam_along(at, aim.rotated(turn), dist, float(c[3]), 0.03)
+
+
+## Which way (+1 / -1) to turn the look from the stick's line by `turn` so that a camera `dist` back from `at` stands
+## on the side away from the middle of the table.
+func _pvp_outer(at: Vector2, aim: Vector2, turn: float, dist: float) -> float:
+	var a := at - aim.rotated(turn) * dist
+	var b := at - aim.rotated(-turn) * dist
+	return 1.0 if a.length() > b.length() else -1.0
 
 
 ## The camera for a ball on its way: behind it (chase), beyond the pocket looking back (pocket), from the side, low
@@ -2675,11 +2842,11 @@ func _run_tour(dir: String) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			only = a.substr(7)
-	var steps := ["menu", "vs_ai", "pass_play", "controls", "settings", "help", "practice", "top", "aim", "pro_dial", "orbit_ring", "trackpad", "crank", "ghost_target", "thumbstick", "jump", "world_ar", "match_vs", "debug", "results", "ar", "input", "ar_blocked", "safe_area", "ios_check", "account", "hand", "rail_cue", "sound", "adjust", "music", "rematch", "lang", "ballsets", "loading", "notices", "scenes", "breakpos", "wheelzone", "ar_scene", "cues", "tables", "icons", "rewards", "online", "standin", "world", "options", "share", "update", "tutorial", "tut_lang", "pausemenu", "chest", "cueballs", "drawer", "pockets", "cushions", "feed", "freelook", "lang_feed", "lang_ads", "packages", "perf", "store", "breakview", "pkbake", "startaim", "placeturn", "pkcorner", "adsample", "loadvideo", "lang_name", "inplace", "leave", "lang_leave", "readyup", "lang_signin", "autosign", "assets", "combos", "analytics", "lang_consent", "menu_after", "spectate", "lang_gear"]
+	var steps := ["menu", "vs_ai", "pass_play", "controls", "settings", "help", "practice", "top", "aim", "pro_dial", "orbit_ring", "trackpad", "crank", "ghost_target", "thumbstick", "jump", "world_ar", "match_vs", "debug", "results", "ar", "input", "ar_blocked", "safe_area", "ios_check", "account", "hand", "rail_cue", "sound", "adjust", "music", "rematch", "lang", "ballsets", "loading", "notices", "scenes", "breakpos", "wheelzone", "ar_scene", "cues", "tables", "icons", "rewards", "online", "standin", "world", "options", "share", "update", "tutorial", "tut_lang", "pausemenu", "chest", "cueballs", "drawer", "pockets", "cushions", "feed", "freelook", "lang_feed", "lang_ads", "packages", "perf", "store", "breakview", "pkbake", "startaim", "placeturn", "pkcorner", "adsample", "loadvideo", "lang_name", "inplace", "leave", "lang_leave", "readyup", "lang_signin", "autosign", "assets", "combos", "analytics", "lang_consent", "menu_after", "spectate", "lang_gear", "cuepicks", "pvp"]
 	for s in steps:
 		if only != "" and not (s in only.split(",")):
 			continue
-		if only == "" and s in ["perf", "ios_check", "store", "breakview", "pkbake", "signin_device", "assets", "combos"]:
+		if only == "" and s in ["perf", "ios_check", "store", "breakview", "pkbake", "signin_device", "assets", "combos", "cuepicks", "pvp"]:
 			continue     # (measuring only: --only=perf; ios_check runs on an iPhone / the iOS simulator; signin_device on a phone)
 		Game.world_ready = "studio" if s != "world" else ""   # (v1.1.15: the world is chosen; the "world" step tests choosing it)
 		# (the steps about placing the cue ball see Play in place's placing start for themselves)
@@ -8065,6 +8232,58 @@ func _tour_step(dir: String, s: String) -> void:
 			Game.set_s("cue_skin", keep_cue)
 			Game.set_s("ar_mode", "auto")
 			_end_match()
+		"cuepicks":
+			# 1 Dec 2026: the candidate cues (Cues.LIST entries with a "table"), each on the table it was made for in a
+			# world that suits it: close on the butt, and wider with the table. --cue=id,id picks some.
+			var only_c := ""
+			for arg in OS.get_cmdline_user_args():
+				if arg.begins_with("--cue="):
+					only_c = arg.substr(6)
+			var keep_g := {"cue_skin": Game.get_s("cue_skin"), "table_style": Game.get_s("table_style"), "scene": Game.get_s("scene"), "ar_mode": Game.get_s("ar_mode")}
+			Game.set_s("ar_mode", "studio")
+			for e in Catalog.CUES + Cues.CANDIDATES:
+				if not e.has("table"):
+					continue
+				var hit := only_c == ""
+				for want in only_c.split(",", false):
+					if str(e["id"]).contains(want):
+						hit = true
+				if not hit:
+					continue
+				_end_match()
+				Game.set_s("table_style", str(e["table"]))
+				Game.set_s("scene", str(PICK_SCENE.get(str(e["table"]), "orbit")))
+				Game.set_s("cue_skin", str(e["id"]))
+				start_match({"mode": "practice"})
+				await _wait(1.2)
+				hud.visible = false
+				stage.set("_manual", true)
+				var cx: Transform3D = game.cue_view.global_transform
+				var d := -cx.basis.z.normalized()
+				var perp := Vector3(-d.z, 0.0, d.x)
+				for view in [["close", 1.395, 0.19, 18.0, 0.95, -0.3], ["wide", 1.02, 0.9, 24.0, 0.9, -0.45]]:
+					var off := (perp * float(view[4]) + d * float(view[5])).normalized()
+					stage.set("_want_target", cx * Vector3(0.0, 0.0, float(view[1])))
+					stage.set("_want_dist", float(view[2]))
+					stage.set("_want_pitch", deg_to_rad(float(view[3])))
+					stage.set("_want_yaw", atan2(off.x, off.z))
+					await _wait(2.2)
+					await _shot(dir, str(e["id"]).trim_prefix("cue_x_") + "_" + str(view[0]))
+				hud.visible = true
+				stage.reset_manual()
+			_end_match()
+			for k in keep_g.keys():
+				Game.set_s(k, keep_g[k])
+			print("CUEPICKS done")
+		"pvp":
+			# 1 Dec 2026 (Randy: "give me 10 new in game pvp like screenshots, 5 with aiming, 5 while the opponents aiming.
+			# and each with the new 9 table / cue sets. same scenes at the cue demos"): an online-looking match (the stand-in
+			# opponent: "8-BALL · ONLINE", both screen names) on each special cue's table in its preview's world, both
+			# players holding that cue, the game's buttons showing. aim_1-5: the player lining up a pot (five cameras, the
+			# four broken racks); opp_1-5: the opponent's turn (the spectator view and four more), their stick lined up on
+			# one of theirs. --cue=id,id picks some; --lays=<json> the broken racks (made and kept there if missing).
+			# Files: pvp_<cue>_aim_N.png, pvp_<cue>_opp_N.png
+			await _pvp_pictures(dir)
 		"match_vs":
 			start_match({"mode": "versus", "vs_ai": true, "ai_level": 1})
 			await _wait(0.6)

@@ -196,6 +196,72 @@ void fragment() {
 		a = mix(col, col2, ch);
 		spec = 0.8;
 	}
+#elif CUE_FX == 23
+	{	// aurora: curtains of green and violet light drifting round the cue (the Aurora Borealis cues, 1 Dec 2026)
+		float w = opos.z * 30.0 * scale + sin(th * 2.0 + t * 0.4) * 0.9 + vnoise3(vec3(th * 1.5, opos.z * 8.0, t * 0.08)) * 1.6;
+		float band = pow(max(0.0, sin(w * 3.1416)), 5.0) * (0.5 + 0.5 * vnoise3(vec3(th * 4.0 - t * 0.3, opos.z * 40.0, 1.0)));
+		vec3 tint = mix(col2, vec3(0.62, 0.35, 1.0), 0.5 + 0.5 * sin(opos.z * 9.0 + th));
+		a = col + tint * band * 0.25;
+		e = tint * band * glow;
+	}
+#elif CUE_FX == 24
+	{	// circuit traces with pulses of light running along them (the Quantum Circuit cues)
+		vec2 g = vec2(th * 2.0, opos.z * 160.0 * scale);
+		vec2 id = floor(g);
+		vec2 f = fract(g);
+		float h = h13(vec3(id, 1.0));
+		float tr = h < 0.5 ? abs(f.y - 0.5) : abs(f.x - 0.5);
+		float ln = (1.0 - sstep(0.04, 0.1, tr)) * step(0.25, h13(vec3(id, 7.0)));
+		float pad = (1.0 - sstep(0.1, 0.16, length(f - 0.5))) * step(0.7, h13(vec3(id, 3.0)));
+		float run = fract((h < 0.5 ? f.x : f.y) - t * 0.6 + h * 5.0);
+		float pulse = sstep(0.75, 1.0, run) * ln;
+		a = mix(col, col2 * 0.5, max(ln, pad) * 0.6);
+		e = col2 * (ln * 0.25 + pad * 0.5 + pulse * 1.6) * glow;
+		spec = 0.6;
+	}
+#elif CUE_FX == 25
+	{	// serpent scales: a hexagon net, each scale lit in turn (the Serpent Scale cues)
+		vec2 r2 = vec2(1.0, 1.7320508);
+		vec2 q2 = vec2(th * 0.0125, opos.z) / (0.0042 * scale);
+		vec2 aa = mod(q2, r2) - r2 * 0.5;
+		vec2 bb = mod(q2 - r2 * 0.5, r2) - r2 * 0.5;
+		vec2 gv = dot(aa, aa) < dot(bb, bb) ? aa : bb;
+		vec2 cid = q2 - gv;
+		float edge = 0.5 - max(abs(gv.x), dot(abs(gv), normalize(r2)));
+		float ln = 1.0 - sstep(0.02, 0.08, edge);
+		float lit = pow(0.5 + 0.5 * sin(t * 1.2 + h13(vec3(cid, 2.0)) * 6.2832), 6.0);
+		float dome = sstep(0.0, 0.35, edge);
+		a = mix(col, col2, ln * 0.8) * (0.85 + 0.25 * dome);
+		e = col2 * (ln * 0.3 + (1.0 - ln) * lit * 0.35) * glow;
+		spec = 0.7;
+	}
+#elif CUE_FX == 26
+	{	// solar flares: rays of light flowing round and along the cue (the Solar Crown cues)
+		float rays = pow(max(0.0, sin(th * 6.0 + opos.z * 40.0 * scale - t * 1.5)), 6.0);
+		float flare = fbm3(vec3(th * 2.0, opos.z * 30.0 * scale - t * 0.6, t * 0.1));
+		float hot = clamp(rays * 0.7 + pow(flare, 2.0) * 0.9, 0.0, 1.0);
+		a = mix(col, col2, hot);
+		e = col2 * hot * glow;
+		m = metal * (1.0 - hot);
+		mirror = m;
+	}
+#elif CUE_FX == 27
+	{	// tufted velvet: quilted diamonds with a gold button at every corner and the soft sheen of velvet (Royal Velvet)
+		vec2 q2 = vec2(th * 0.0125, opos.z) / (0.0075 * scale);
+		vec2 dg = vec2(q2.x + q2.y, q2.x - q2.y);
+		vec2 f = fract(dg) - 0.5;
+		float k = max(abs(f.x), abs(f.y));
+		float pillow = 1.0 - 4.0 * k * k;
+		float seam = sstep(0.5, 0.4, k);
+		float button = 1.0 - sstep(0.07, 0.11, length(0.5 - abs(f)));
+		float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+		a = col * (0.5 + 0.5 * pillow) * mix(0.55, 1.0, seam) + col * fr * 0.7;
+		a = mix(a, col2, button);
+		m = button;
+		r = mix(0.95, 0.2, button);
+		spec = mix(0.2, 0.6, button);
+		mirror = button;
+	}
 #endif
 
 	if (mirror > 0.0) {

@@ -61,7 +61,14 @@
    "cue_lightning_c",
    "cue_dragon_c",
    "cue_seraph",
-   "cue_ionblade"
+   "cue_ionblade",
+   "cue_crown_jewel",
+   "cue_jade_pagoda",
+   "cue_twin_vipers",
+   "cue_northern_lights",
+   "cue_total_eclipse",
+   "cue_phoenix_rising",
+   "cue_qubit"
   ]
  },
  "tables": {

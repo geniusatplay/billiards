@@ -188,6 +188,94 @@ const LIST := [
 	{"id": "cue_ionblade", "name": "Ion Blade", "rarity": 5, "model": "ionblade", "mats": {
 		"ferrule": [0, "e8f8ff", "", 0.0, 0.2, 1.0], "core": [16, "ffffff", "", 0.0, 0.1, 3.0], "blade": [16, "29e6ff", "", 0.0, 0.05, 2.2],
 		"metal": [0, "b8bec8", "", 1.0, 0.18], "grip": [7, "16181e", "", 0.4, 0.4], "switch": [16, "ff2b4a", "", 0.0, 0.2, 2.4]}},
+
+	# ------------------------------------------------------------ legendary, 1 Dec 2026: Randy's picks for the new tables
+	# (two designs per table, he kept one of each); "table" = the table each one was made for.
+	{"id": "cue_crown_jewel", "name": "Crown Jewel", "rarity": 5, "table": "velvet", "model": "crownjewel", "mats": {
+		"ferrule": [0, "f4ecd8", "", 0.0, 0.2], "shaft": [1, "d9b98a", "a8834f", 0.0, 0.2], "gold": GOLD,
+		"velvet": [27, "221f62", "d4a23a", 0.0, 0.9, 0.0, 1.0], "ermine": [15, "f4f0e8", "16161a", 0.0, 0.85, 0.0, 1.0, 1.34, 1.366],
+		"pearl": [0, "f6f1e6", "", 0.15, 0.12], "gem": [21, "1a4ad8", "9cc0ff", 0.0, 0.08, 0.8, 1.6],
+		"cap": [27, "8a1028", "d4a23a", 0.0, 0.9, 0.0, 0.7], "ruby": [21, "b0102a", "ff7090", 0.0, 0.06, 1.0, 1.2]}},
+	{"id": "cue_jade_pagoda", "name": "Jade Pagoda", "rarity": 5, "table": "jade", "model": "pagoda", "mats": {
+		"ferrule": [0, "f0f4e8", "", 0.0, 0.2], "shaft": [1, "d9c9a0", "a8905f", 0.0, 0.2], "gold": GOLD,
+		"jade": [8, "2c8a62", "06261a", 0.0, 0.08, 0.0, 1.0], "roof": [8, "1a5e42", "c9f0dc", 0.0, 0.1, 0.0, 1.6],
+		"lacquer": [0, "9a1a14", "", 0.0, 0.22], "pearl": [16, "c8ffe6", "", 0.0, 0.1, 1.2]}},
+	{"id": "cue_twin_vipers", "name": "Twin Vipers", "rarity": 5, "table": "serpent", "model": "twinviper", "mats": {
+		"ferrule": [0, "e8f0e0", "", 0.0, 0.2], "shaft": [1, "c9b48a", "8a6f40", 0.0, 0.2], "gold": GOLD,
+		"core": [0, "0c1610", "", 0.4, 0.25], "snake": [25, "0a3a20", "7dff8a", 0.3, 0.3, 0.9, 1.0],
+		"glow": [16, "d4ff40", "", 0.0, 0.1, 2.6], "fang": [0, "f0f0e0", "", 0.0, 0.3], "gem": [21, "128a3a", "7dff8a", 0.0, 0.06, 1.3, 1.4]}},
+	{"id": "cue_northern_lights", "name": "Northern Lights", "rarity": 5, "table": "aurora", "model": "borealis", "mats": {
+		"ferrule": [0, "eef6ff", "", 0.0, 0.2], "shaft": [8, "d8e2ec", "a8b8cc", 0.0, 0.16], "silver": SILVER,
+		"ice": [23, "0a1424", "4dffa8", 0.1, 0.12, 1.3, 1.0], "veil": [23, "0e2a3e", "7dffcf", 0.0, 0.2, 1.8, 1.6],
+		"crystal": [9, "cfefff", "e8f8ff", 0.0, 0.05, 0.9, 1.0]}},
+	{"id": "cue_total_eclipse", "name": "Total Eclipse", "rarity": 5, "table": "solar", "model": "eclipse", "mats": {
+		"ferrule": [0, "fff4dc", "", 0.0, 0.2], "shaft": [7, "1a1612", "", 0.4, 0.3], "gold": [0, "d8a83c", "", 1.0, 0.14],
+		"body": [26, "14100a", "ff9a20", 0.6, 0.25, 1.3, 1.2], "flare": [16, "ffb020", "", 0.0, 0.2, 2.0],
+		"corona": [16, "fff0c0", "", 0.0, 0.1, 3.2], "moon": [0, "08080a", "", 0.3, 0.3]}},
+	{"id": "cue_phoenix_rising", "name": "Phoenix Rising", "rarity": 5, "table": "phoenix", "model": "phoenixhead", "mats": {
+		"ferrule": [0, "fff0dc", "", 0.0, 0.2], "shaft": [1, "d8a870", "9a5a2a", 0.0, 0.2], "gold": [0, "d4a23a", "", 1.0, 0.2],
+		"body": [14, "7a1404", "ffb030", 0.2, 0.35, 1.0, 1.0], "feather": [17, "ff9a1a", "c8140a", 0.0, 0.35, 0.7, 1.0, 0.95, 1.38],
+		"head": [0, "e0b040", "", 1.0, 0.18], "glow": [16, "ffe060", "", 0.0, 0.1, 2.8],
+		"crest": [16, "ff6a10", "", 0.0, 0.3, 1.6], "wing": [17, "ffc030", "b0100a", 0.0, 0.35, 1.0, 1.0, 1.33, 1.39]}},
+	{"id": "cue_qubit", "name": "Qubit", "rarity": 5, "table": "circuit", "model": "qubit", "mats": {
+		"ferrule": [0, "e8f8ff", "", 0.0, 0.2], "shaft": [7, "15181e", "", 0.35, 0.3], "metal": [0, "1a1c2a", "", 0.8, 0.25],
+		"board": [24, "0a0f14", "29e6ff", 0.3, 0.3, 1.5, 1.0], "led": [16, "29e6ff", "", 0.0, 0.2, 2.4],
+		"core": [16, "c8fbff", "", 0.0, 0.1, 3.2], "orbit": [16, "29e6ff", "", 0.0, 0.2, 2.0], "electron": [16, "ff4dff", "", 0.0, 0.1, 2.6]}},
+
+]
+
+
+
+## Cue designs waiting for Randy's pick (1 Dec 2026, afternoon: "ok all 4 should get 3 new cue sets to choose from").
+## Not in LIST, so never a reward or in Choose Gear: only the preview tour (cuepicks) draws them, through Catalog.cue().
+const CANDIDATES := [
+	{"id": "cue_x_runehammer", "name": "Rune Hammer", "rarity": 5, "table": "runestone", "model": "runehammer", "mats": {
+		"ferrule": [0, "e8eef2", "", 0.0, 0.2], "shaft": [1, "bfae8c", "8a7550", 0.0, 0.25], "iron": [0, "5a6068", "", 1.0, 0.35],
+		"stone": [12, "4a4e58", "5ad0ff", 0.0, 0.6, 0.9, 1.0], "wrap": [0, "4a3220", "", 0.0, 0.8],
+		"head": [12, "6a6e78", "5ad0ff", 0.0, 0.55, 1.0, 0.7], "rune": [16, "5ad0ff", "", 0.0, 0.2, 2.8],
+		"crystal": [9, "5ad0ff", "e8f8ff", 0.0, 0.05, 1.5, 1.0]}},
+	{"id": "cue_x_monolith", "name": "Monolith", "rarity": 5, "table": "runestone", "model": "monolith", "mats": {
+		"ferrule": [0, "e8eef2", "", 0.0, 0.2], "shaft": [1, "bfae8c", "8a7550", 0.0, 0.25], "iron": [0, "5a6068", "", 1.0, 0.35],
+		"rune": [16, "5ad0ff", "", 0.0, 0.2, 2.2], "stone": [12, "4a4c54", "5ad0ff", 0.0, 0.7, 0.6, 1.2],
+		"crystal": [9, "9fe4ff", "e8f8ff", 0.0, 0.05, 1.2, 1.0]}},
+	{"id": "cue_x_runecircle", "name": "Rune Circle", "rarity": 5, "table": "runestone", "model": "runecircle", "mats": {
+		"ferrule": [0, "e8eef2", "", 0.0, 0.2], "shaft": [1, "bfae8c", "8a7550", 0.0, 0.25], "iron": [0, "5a6068", "", 1.0, 0.35],
+		"stone": [12, "3c3e46", "5ad0ff", 0.0, 0.6, 0.9, 1.0], "rune": [16, "5ad0ff", "", 0.0, 0.15, 2.6],
+		"tablet": [12, "4a4c54", "5ad0ff", 0.0, 0.6, 1.4, 0.6]}},
+	{"id": "cue_x_blackking", "name": "Black King", "rarity": 5, "table": "checkmate", "model": "blackking", "mats": {
+		"ferrule": [0, "f4f4f4", "", 0.0, 0.2], "shaft": [8, "e4e4e6", "b8b8be", 0.0, 0.16], "silver": SILVER,
+		"board": [13, "f0f0f0", "121316", 0.0, 0.15, 0.0, 1.0], "piece": [0, "0c0c0e", "", 0.15, 0.08], "gold": GOLD}},
+	{"id": "cue_x_whitequeen", "name": "White Queen", "rarity": 5, "table": "checkmate", "model": "whitequeen", "mats": {
+		"ferrule": [0, "f4f4f4", "", 0.0, 0.2], "shaft": [8, "e4e4e6", "b8b8be", 0.0, 0.16], "silver": SILVER,
+		"board": [13, "f0f0f0", "121316", 0.0, 0.15, 0.0, 1.0], "piece": [0, "efe9dc", "", 0.0, 0.14], "pearl": [0, "f6f1e6", "", 0.15, 0.12]}},
+	{"id": "cue_x_knight", "name": "Knight's Gambit", "rarity": 5, "table": "checkmate", "model": "knight", "mats": {
+		"ferrule": [0, "f4f4f4", "", 0.0, 0.2], "shaft": [8, "e4e4e6", "b8b8be", 0.0, 0.16], "silver": SILVER,
+		"board": [13, "f0f0f0", "121316", 0.0, 0.15, 0.0, 1.0], "piece": [0, "0c0c0e", "", 0.15, 0.1]}},
+	{"id": "cue_x_rearwing", "name": "Pole Position", "rarity": 5, "table": "grandprix", "model": "rearwing", "mats": {
+		"ferrule": [0, "f4f4f4", "", 0.0, 0.2], "shaft": [7, "16181e", "", 0.35, 0.3], "chrome": [0, "d8dce4", "", 1.0, 0.1],
+		"livery": [2, "f0f0f0", "c81e28", 0.3, 0.2, 0.0, 1.0], "red": [0, "d42430", "", 0.25, 0.2], "blue": [0, "17306a", "", 0.4, 0.2],
+		"carbon": [7, "16181e", "", 0.35, 0.3], "white": [0, "f0f0f0", "", 0.2, 0.2], "flame": [16, "ff6a10", "", 0.0, 0.2, 2.4],
+		"led": [16, "ff2a2a", "", 0.0, 0.2, 2.6], "plate": [17, "f4f4f4", "d42430", 0.0, 0.3, 0.55, 1.0, 1.345, 1.372]}},
+	{"id": "cue_x_turbo", "name": "Turbo", "rarity": 5, "table": "grandprix", "model": "turbo", "mats": {
+		"ferrule": [0, "f4f4f4", "", 0.0, 0.2], "shaft": [7, "16181e", "", 0.35, 0.3], "chrome": [0, "d8dce4", "", 1.0, 0.1],
+		"carbon": [7, "16181e", "", 0.35, 0.3], "red": [0, "c81e28", "", 0.55, 0.16], "flame": [16, "ff7a18", "", 0.0, 0.2, 2.6],
+		"turbine": [0, "8a929e", "", 1.0, 0.25]}},
+	{"id": "cue_x_pitstop", "name": "Pit Stop", "rarity": 5, "table": "grandprix", "model": "pitstop", "mats": {
+		"ferrule": [0, "f4f4f4", "", 0.0, 0.2], "shaft": [7, "16181e", "", 0.35, 0.3], "chrome": [0, "d8dce4", "", 1.0, 0.1],
+		"livery": [2, "f0f0f0", "c81e28", 0.3, 0.2, 0.0, 1.0], "carbon": [7, "16181e", "", 0.35, 0.3], "tyre": [0, "141416", "", 0.0, 0.85],
+		"red": [0, "c81e28", "", 0.55, 0.16], "gold": GOLD}},
+	{"id": "cue_x_tigerclaw", "name": "Tiger Claw", "rarity": 5, "table": "tiger", "model": "tigerclaw", "mats": {
+		"ferrule": [0, "f4ecd8", "", 0.0, 0.2], "shaft": [18, "e0b070", "8a5a28", 0.0, 0.22, 0.0, 0.6], "gold": GOLD,
+		"tiger": [18, "d38c36", "4a1e08", 0.0, 0.22, 0.0, 1.0], "fur": [18, "e09a40", "1a0c04", 0.0, 0.7, 0.0, 1.6],
+		"amber": [21, "ff9a20", "ffd080", 0.0, 0.06, 0.9, 1.0], "claw": [17, "1a1410", "f4ead2", 0.0, 0.5, 0.0, 1.0, 1.37, 1.425]}},
+	{"id": "cue_x_tigerhead", "name": "Bengal Tiger", "rarity": 5, "table": "tiger", "model": "tigerhead", "mats": {
+		"ferrule": [0, "f4ecd8", "", 0.0, 0.2], "shaft": [18, "e0b070", "8a5a28", 0.0, 0.22, 0.0, 0.6], "gold": GOLD,
+		"tiger": [18, "d38c36", "4a1e08", 0.0, 0.22, 0.0, 1.0], "head": [18, "e09a40", "1a0c04", 0.0, 0.55, 0.0, 1.4],
+		"eye": [16, "ffb020", "", 0.0, 0.1, 2.4], "fang": [0, "f4ead2", "", 0.0, 0.5]}},
+	{"id": "cue_x_sabertooth", "name": "Saber Tooth", "rarity": 5, "table": "tiger", "model": "sabertooth", "mats": {
+		"ferrule": [0, "f4ecd8", "", 0.0, 0.2], "shaft": [18, "e0b070", "8a5a28", 0.0, 0.22, 0.0, 0.6], "gold": GOLD,
+		"tiger": [18, "d38c36", "4a1e08", 0.0, 0.22, 0.0, 1.0], "amber": [21, "ff9a20", "ffd080", 0.0, 0.06, 0.9, 1.0],
+		"fang": [17, "e6d6b4", "fff6e2", 0.0, 0.5, 0.0, 1.0, 1.33, 1.42]}},
 ]
 
 
