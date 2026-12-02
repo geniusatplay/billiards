@@ -8061,8 +8061,12 @@ func _tour_step(dir: String, s: String) -> void:
 			if ik == "tables" or ik == "scenes":
 				Game.set_s("surface", "floor")
 			var keep_tbl: String = Game.get_s("table_style")
+			var keep_scene: String = Game.get_s("scene")
 			if ik == "cues" or ik == "balls":
 				Game.set_s("table_style", "slate")     # a dark, neutral cloth shows every colour off
+				# (1 Dec 2026) and always the same world's light: the player's own scene tinted a whole sheet (Synth
+				# Horizon turned every cue's cloth purple)
+				Game.set_s("scene", "orbit")
 			if ik != "balls":
 				start_match({"mode": "practice"})
 				await _wait(0.5)
@@ -8145,6 +8149,7 @@ func _tour_step(dir: String, s: String) -> void:
 			Game.set_s(skey, keep_i)
 			Game.set_s("surface", keep_sf)
 			Game.set_s("table_style", keep_tbl)
+			Game.set_s("scene", keep_scene)
 			Game.set_s("ar_mode", "auto")
 			if game:
 				_end_match()
