@@ -71,7 +71,11 @@ const DATA := {
 	  "cue_northern_lights",
 	  "cue_total_eclipse",
 	  "cue_phoenix_rising",
-	  "cue_qubit"
+	  "cue_qubit",
+	  "cue_rune_circle",
+	  "cue_white_queen",
+	  "cue_turbo",
+	  "cue_bengal_tiger"
 	 ]
 	},
 	"tables": {

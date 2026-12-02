@@ -10,7 +10,7 @@ class_name XP
 ## and the top level costs exactly what it did when there were 100 levels: 30,874 XP in all, about a hundred won
 ## games (three two-in-a-row streaks a game, no combos). Before v1.1.7: 100 levels, 100 + 4.217 x level each.
 ## 1 Dec 2026 (Randy: "add levels for the unlock amounts needed"): seven more legendary cues, so seven more levels on the
-## same curve (131-137, legendary): 137 levels, 33,721 XP in all.
+## same curve (131-137, legendary); evening, four more for the last four tables' cues (138-141): 141 levels.
 
 const PER_BALL := 25.0
 const STREAK_STEP := 0.10
@@ -22,10 +22,10 @@ const WIN_BONUS := 0.30
 ## sixth of it), so leaving at once can't be used to hand a friend XP, and a win with few balls potted still pays.
 const WIN_MIN := 60.0
 const WIN_MIN_SHOTS := 6
-const MAX_LEVEL := 137
+const MAX_LEVEL := 141
 const LEVEL_BASE := 78.0
 const LEVEL_STEP := 2.4727
-const PER_RARITY := 26          # levels (and rewards) of each rarity below legendary; legendary has the rest (105-137)
+const PER_RARITY := 26          # levels (and rewards) of each rarity below legendary; legendary has the rest (105-141)
 ## The XP chest (Randy, 11 Nov): half of what the current level costs, every 6 hours; watching an advert
 ## (the player's choice) makes that wait 2 hours instead (Randy, 12 Nov: it "saves 4 hours", and the button says
 ## "Open 4 Hours Faster With Ad"). The wait starts again when the chest is opened.
