@@ -546,7 +546,9 @@ class DebugMenu extends Control:
 			router.call("toast", "Stats reset"))
 		gp.add_child(rs)
 		var dg := S.section(body, "Diagnostics")
-		S.toggle(dg, "FPS counter (top of the screen)", "fps_counter")
+		if Game.fps_allowed():     # (debug builds only, off to start with: 5 Dec 2026)
+			var fpc := S.toggle(dg, "FPS counter (top of the screen)", "fps_counter")
+			fpc.name = "DebugFpsCounter"
 		S.toggle(dg, "AR tracking status line", "show_fps")
 		S.toggle(dg, "Unlock every cue, table, ball set and scene (testing)", "unlock_all")
 		S.toggle(dg, "Show advert stand-ins (adverts are off)", "ad_standins")

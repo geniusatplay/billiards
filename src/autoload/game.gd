@@ -58,8 +58,9 @@ const DEFAULTS := {
 	# debug
 	# unlock_all is ON while the game is being tested (Randy, 11 Nov): every cue, table, ball set and scene can be
 	# used straight away. Switch the default to false before the game goes to the stores.
-	# fps_counter is ON while testing too (Randy, 11 Nov: "add a fps counter"); switch it off before the stores.
-	"show_fps": false, "fps_counter": true, "unlock_all": true, "ad_standins": false, "ad_sample": false,
+	# fps_counter: only debug builds have it, and there it starts off (5 Dec 2026, Randy: "the fps should not be shown
+	# except at the debug version & at the debug version it should be off by default"; see fps_allowed())
+	"show_fps": false, "fps_counter": false, "unlock_all": true, "ad_standins": false, "ad_sample": false,
 	# the stick rises over balls instead of passing through them (Randy, 11 Nov: a developer option, on by default)
 	"cue_over_balls": true,
 	# the gear drawer in matches (Randy, 11 Nov: a testing tool, gone mid-game once released; never online)
@@ -99,6 +100,16 @@ static var _unlock_build := OS.has_feature("unlockall") and not OS.has_feature("
 static var pretend_store := false
 ## (and at the unlock-all build's Settings page with this)
 static var pretend_unlock := false
+## (and at a release testing build's frame-rate counter with this: the checks run in a debug build)
+static var pretend_release := false
+
+
+## The frame-rate counter is for debug builds only (5 Dec 2026, Randy: "the fps should not be shown except at the
+## debug version & at the debug version it should be off by default"): Godot's debug export (build_gradle.py /
+## build_apk.py --debug, e.g. the debug-unlocked APK) and the editor. Release builds - the store version, the testing
+## APK, the advert preview, the iPhone builds - never show it, and its switch is not in their debug menu.
+static func fps_allowed() -> bool:
+	return dev_tools() and OS.is_debug_build() and not pretend_release
 
 
 ## The unlock-all QA build (2 Dec 2026). Its Settings page also has the switch for the gear menu in matches (Randy:
@@ -186,6 +197,8 @@ const RELEASE_VALUES := {"unlock_all": false, "ad_standins": false, "ad_sample":
 func get_s(key: String, fallback = null):
 	if key == "unlock_all" and _unlock_build:
 		return true
+	if key == "fps_counter" and not fps_allowed():
+		return false
 	if RELEASE_VALUES.has(key) and not dev_tools():
 		return RELEASE_VALUES[key]
 	if settings.has(key):
@@ -611,6 +624,12 @@ func _load() -> void:
 		# older versions had a gyro-only "camera" AR choice: AR is walk-around (ARCore) only now
 		if settings.get("ar_mode", "auto") not in ["auto", "studio"]:
 			settings["ar_mode"] = "auto"
+		# 5 Dec 2026: the frame-rate counter starts off (it used to start on while testing): a choice saved before
+		# is dropped once, so every phone starts with it off
+		if not settings.has("fps_off_1205"):
+			settings.erase("fps_counter")
+			settings["fps_off_1205"] = true
+			request_save()
 		# a save from before v1.1.1: music at the new 80%, and "unlock everything" on as the new default has it
 		if _older(str(parsed.get("version", "")), "1.1.1"):
 			settings["music_volume"] = DEFAULTS["music_volume"]

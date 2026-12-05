@@ -7317,6 +7317,40 @@ func _tour_step(dir: String, s: String) -> void:
 			dchk.call("a store build: no switch (and no gear menu)", _screen.find_child("SettingsGearDrawer", true, false) == null and not bool(Game.get_s("gear_drawer")))
 			Game.pretend_store = false
 			Game.pretend_unlock = false
+			# the frame-rate counter (5 Dec 2026, Randy: "the fps should not be shown except at the debug version & at
+			# the debug version it should be off by default"); the checks themselves run as a debug build
+			var fps_keep = Game.settings.get("fps_counter")
+			Game.settings.erase("fps_counter")
+			var fcn: CanvasLayer = null
+			for c in get_children():
+				if c is FpsCounter:
+					fcn = c
+			Game.settings_changed.emit("fps_counter")
+			await _wait(0.2)
+			dchk.call("FPS counter: off by default, hidden", not bool(Game.DEFAULTS["fps_counter"]) and fcn != null and not fcn.visible)
+			_stack.clear()
+			go("menu")
+			open_debug()
+			await _wait(0.4)
+			dchk.call("... a debug build's debug menu has its switch", _debug != null and _debug.find_child("DebugFpsCounter", true, false) != null)
+			close_debug()
+			Game.set_s("fps_counter", true)
+			await _wait(0.2)
+			dchk.call("... switched on there -> shown", fcn != null and fcn.visible)
+			Game.pretend_release = true
+			Game.settings_changed.emit("fps_counter")
+			await _wait(0.2)
+			dchk.call("a release testing build: never shown, even if it was on", fcn != null and not fcn.visible and not bool(Game.get_s("fps_counter")))
+			open_debug()
+			await _wait(0.4)
+			dchk.call("... and its debug menu has no FPS switch", _debug != null and _debug.find_child("DebugFpsCounter", true, false) == null)
+			close_debug()
+			Game.pretend_release = false
+			if fps_keep == null:
+				Game.settings.erase("fps_counter")
+			else:
+				Game.settings["fps_counter"] = fps_keep
+			Game.settings_changed.emit("fps_counter")
 			for gk in d_keep.keys():
 				Game.set_s(gk, d_keep[gk])
 			if d_all == null:
