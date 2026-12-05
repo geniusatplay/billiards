@@ -147,8 +147,8 @@ func _build() -> void:
 	# ---------------- right tools
 	_tools = UIKit.vbox(10)
 	add_child(_tools)
-	# the gear drawer: change the cue, table or ball set at any time (Randy, 11 Nov)
-	_btn_gear = UIKit.icon_button("kit", 82, "Change cue, table and balls")
+	# the gear drawer: change the cue, table or ball set at any time (Randy, 11 Nov), and the scene (2 Dec 2026)
+	_btn_gear = UIKit.icon_button("kit", 82, "Change cue, table, balls and scene")
 	_btn_gear.name = "GearButton"
 	_btn_gear.pressed.connect(open_gear)
 	_tools.add_child(_btn_gear)
@@ -790,6 +790,7 @@ func open_gear() -> void:
 	Sfx.ui("tap")
 	_drawer = GearScreens.GearDrawer.new()
 	_drawer.name = "GearDrawer"
+	_drawer.set("stage", stage)          # (the Scenes tab: which scene shows round the table right now)
 	add_child(_drawer)
 	var held := game.control != null and game.control.enabled
 	if held:
@@ -800,8 +801,8 @@ func open_gear() -> void:
 			game.control.set_enabled(true))
 
 
-## The gear drawer is a developer tool (Settings → Developer tools; on while the game is being tested). It is never
-## offered in an online match: the table and the balls there come from the two players, and each sees the other's cue.
+## The gear drawer is a developer tool (Settings → Developer tools; on while the game is being tested; in the unlock-all
+## build also on the Settings page itself, 2 Dec 2026; never in a store build). It is never offered in an online match: the table and the balls there come from the two players, and each sees the other's cue.
 func gear_drawer_allowed() -> bool:
 	return bool(Game.get_s("gear_drawer")) and not game.looks_online()
 

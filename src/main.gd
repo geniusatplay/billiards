@@ -259,10 +259,38 @@ func _on_resize() -> void:
 
 
 ## iPhone / iPad (v1.1.12): keep the controls clear of the notch / Dynamic Island and the home bar. Only the
-## controls move in: the 3D view and the AR camera picture still fill the whole screen. Other platforms: no change.
+## controls move in: the 3D view and the AR camera picture still fill the whole screen.
+## Android too (4 Dec 2026): from Android 15 a game targeting SDK 35+ is drawn edge to edge, under the camera hole
+## or notch as well (Godot's template turns edge-to-edge on), so the controls keep clear of it there the same way.
+## Turning the phone round (landscape <-> the other landscape) moves the hole to the other side without changing
+## the window size, so phones look again every second (cheap: only a changed area is applied). Desktop: no change.
 func _fit_safe_area() -> void:
-	if OS.get_name() == "iOS":
-		apply_safe_area(DisplayServer.get_display_safe_area(), DisplayServer.window_get_size())
+	if not uses_safe_area(OS.get_name()):
+		return
+	var win := DisplayServer.window_get_size()
+	var safe := DisplayServer.get_display_safe_area()
+	if safe == _safe_seen and win == _safe_win:
+		return
+	_safe_seen = safe
+	_safe_win = win
+	print("[safe] screen %s, safe area %s" % [win, safe])
+	apply_safe_area(safe, win)
+	if _safe_timer == null:
+		_safe_timer = Timer.new()
+		_safe_timer.wait_time = 1.0
+		_safe_timer.timeout.connect(_fit_safe_area)
+		add_child(_safe_timer)
+		_safe_timer.start()
+
+
+var _safe_seen := Rect2i()
+var _safe_win := Vector2i()
+var _safe_timer: Timer = null
+
+
+## The platforms whose screens can have a notch, camera hole or home bar over the game.
+static func uses_safe_area(os_name: String) -> bool:
+	return os_name == "iOS" or os_name == "Android"
 
 
 ## safe: the part of the screen free of the notch and home bar, in screen pixels; win: the screen size in pixels.
@@ -5011,6 +5039,17 @@ func _tour_step(dir: String, s: String) -> void:
 			await _shot(dir, "safe_area_match")
 			apply_safe_area(Rect2i(Vector2i.ZERO, win), win)
 			res.append(["no notch -> no margins", is_zero_approx(ui_root.offset_left) and is_zero_approx(ui_root.offset_bottom)])
+			# Android (4 Dec 2026): drawn edge to edge from Android 15, so it keeps clear of the camera hole too
+			res.append(["iPhone and Android phones use the safe area; desktops don't",
+				uses_safe_area("iOS") and uses_safe_area("Android") and not uses_safe_area("Windows") and not uses_safe_area("Linux")])
+			# a phone with the camera hole on the left in landscape (Pixel-like: 2400 x 1080, 136 px), then turned round
+			var pw := Vector2i(2400, 1080)
+			apply_safe_area(Rect2i(136, 0, 2400 - 136, 1080), pw)
+			var left_in := ui_root.offset_left > 0.0 and is_zero_approx(ui_root.offset_right)
+			apply_safe_area(Rect2i(0, 0, 2400 - 136, 1080), pw)
+			res.append(["Android camera hole: controls move in on its side, and follow it when the phone turns round",
+				left_in and ui_root.offset_right < 0.0 and is_zero_approx(ui_root.offset_left)])
+			apply_safe_area(Rect2i(Vector2i.ZERO, win), win)
 			var all_ok := true
 			for r in res:
 				all_ok = all_ok and r[1]
@@ -7197,6 +7236,26 @@ func _tour_step(dir: String, s: String) -> void:
 					placed_ok = false
 			dchk.call("Ball sets tab, tap Emerald Vortex -> new balls, each exactly where its ball is", Game.get_s("ball_set") == "vortex" and game.views.size() == game.sim.n and placed_ok)
 			await _shot(dir, "drawer_balls")
+			# 2 Dec 2026: the Scenes tab (Play in place: the player's scene, shown round the table at once)
+			var dtab_sc: Button = dr.find_child("DrawerTab_scene", true, false)
+			dchk.call("a Scenes tab (Play in place)", dtab_sc != null)
+			if dtab_sc:
+				dtab_sc.pressed.emit()
+				await _wait(0.4)
+				var n_sc := dr.find_children("Drawer_scene_*", "Button", true, false).size()
+				dchk.call("Scenes: every scene", n_sc == Catalog.SCENES.filter(func(e): return e.get("ready", true)).size(), str(n_sc))
+				var sc_to := "aurora" if str(Game.get_s("scene")) != "aurora" else "orbit"
+				for e in Catalog.SCENES:
+					if str(e["id"]) != str(Game.get_s("scene")) and e.get("ready", true):
+						sc_to = str(e["id"])
+				var dsb: Button = dr.find_child("Drawer_scene_" + sc_to, true, false)
+				if dsb:
+					dsb.button_down.emit()
+					dsb.pressed.emit()
+				await _wait(1.0)
+				var sc_now := str((stage.get("_scene") as Dictionary).get("id", ""))
+				dchk.call("tap a scene -> the match is in that scene at once", Game.get_s("scene") == sc_to and sc_now == sc_to, sc_to + " / " + sc_now)
+				await _shot(dir, "drawer_scenes")
 			dchk.call("the match is untouched: same balls, same turn", game.sim.pos == balls_before and game.current == turn_before)
 			# a tap outside the drawer closes it
 			var catch_ev := InputEventMouseButton.new()
@@ -7226,12 +7285,45 @@ func _tour_step(dir: String, s: String) -> void:
 			dchk.call("on the CPU's turn its cue is the one at the table", game.cue_view.skin == game.cue_skins[1], game.cue_view.skin)
 			await _shot(dir, "cpu_cue")
 			_end_match()
+			# 2 Dec 2026: the switch on the Settings page itself - the unlock-all build only, never a store build
+			_stack.clear()
+			go("settings")
+			await _wait(0.4)
+			dchk.call("a testing build: no gear-menu switch on the Settings page", _screen.find_child("SettingsGearDrawer", true, false) == null)
+			Game.pretend_unlock = true
+			_stack.clear()
+			go("settings")
+			await _wait(0.4)
+			var sgd: CheckButton = _screen.find_child("SettingsGearDrawer", true, false)
+			dchk.call("the unlock-all build: the switch is on the Settings page, on", sgd != null and sgd.is_visible_in_tree() and sgd.button_pressed)
+			await _shot(dir, "drawer_settings")
+			if sgd:
+				sgd.button_pressed = false
+			await _wait(0.2)
+			dchk.call("... switched off -> the setting is off", not bool(Game.get_s("gear_drawer")))
+			start_match({"mode": "practice"})
+			await _wait(1.2)
+			var gb2: Button = hud.find_child("GearButton", true, false)
+			dchk.call("... and a match has no gear menu", gb2 != null and not gb2.is_visible_in_tree())
+			hud.open_gear()
+			await _wait(0.3)
+			dchk.call("... not even when asked for", hud.find_child("GearDrawer", true, false) == null)
+			_end_match()
+			Game.set_s("gear_drawer", true)
+			Game.pretend_store = true
+			_stack.clear()
+			go("settings")
+			await _wait(0.4)
+			dchk.call("a store build: no switch (and no gear menu)", _screen.find_child("SettingsGearDrawer", true, false) == null and not bool(Game.get_s("gear_drawer")))
+			Game.pretend_store = false
+			Game.pretend_unlock = false
 			for gk in d_keep.keys():
 				Game.set_s(gk, d_keep[gk])
 			if d_all == null:
 				Game.settings.erase("unlock_all")
 			else:
 				Game.settings["unlock_all"] = d_all
+			_stack.clear()
 			go("menu")
 			print("DRAWER %s %s" % ["PASS" if dbad.is_empty() else "FAIL", str(dbad)])
 		"pockets":

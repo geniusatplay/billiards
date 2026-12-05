@@ -92,8 +92,20 @@ static func dev_tools() -> bool:
 
 
 static var _store_build := OS.has_feature("store")     # (asked once: get_s() asks dev_tools() all the time)
+## a QA build with everything unlocked (2 Dec 2026, Randy: "a debug version with everything unlocked"; build_apk.py
+## --unlock-all), whatever the save or the developer option says
+static var _unlock_build := OS.has_feature("unlockall") and not OS.has_feature("store")
 ## (the automated checks look at the store build's screens with this)
 static var pretend_store := false
+## (and at the unlock-all build's Settings page with this)
+static var pretend_unlock := false
+
+
+## The unlock-all QA build (2 Dec 2026). Its Settings page also has the switch for the gear menu in matches (Randy:
+## "a toggle to choose the table / ball set / cue / scene in game ... an extension of the unlock all version. not
+## release"). Never a store build.
+static func unlock_build() -> bool:
+	return (_unlock_build or pretend_unlock) and dev_tools()
 
 
 func world_size() -> float:
@@ -172,6 +184,8 @@ const RELEASE_VALUES := {"unlock_all": false, "ad_standins": false, "ad_sample":
 
 
 func get_s(key: String, fallback = null):
+	if key == "unlock_all" and _unlock_build:
+		return true
 	if RELEASE_VALUES.has(key) and not dev_tools():
 		return RELEASE_VALUES[key]
 	if settings.has(key):

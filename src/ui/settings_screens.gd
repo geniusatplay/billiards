@@ -293,6 +293,14 @@ class SettingsScreen extends MenuScreens.Screen:
 		var m := S.card(left, "Matches", "flag")
 		S.toggle(m, "Pass-the-phone screen between turns", "pass_curtain")
 		S.toggle(m, "Reduced motion", "reduced_motion")
+		# 2 Dec 2026 (Randy: "at the settings page, has a toggle to choose the table / ball set / cue / scene in game.
+		# when the toggle is off, the menu should not be shown ... an extension of the unlock all version. not
+		# release"): the gear menu in matches, switched here in the unlock-all build only (a testing text: English)
+		if Game.unlock_build():
+			var gt := S.toggle(m, "Gear menu in matches (cue, table, ball set, scene)", "gear_drawer")
+			gt.name = "SettingsGearDrawer"
+			gt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			gt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		# ---- Account
 		SettingsScreens.account_card(left, router)
 		# ---- World
@@ -531,7 +539,7 @@ class DebugMenu extends Control:
 		S.slider(gp, "Time bank (minutes)", "time_bank_minutes", 0.5, 20, 0.5, "%.1f")
 		S.choice(gp, "AI level", "ai_level", [0, 1, 2], AIPlayer.NAMES)
 		S.toggle(gp, "Cue lifts over balls (never passes through one)", "cue_over_balls")
-		S.toggle(gp, "Change cue, table and balls during a match (testing)", "gear_drawer")
+		S.toggle(gp, "Change cue, table, balls and scene during a match (testing)", "gear_drawer")
 		var rs := UIKit.button("Reset stats", "ChipButton", "close")
 		rs.pressed.connect(func():
 			Game.reset_stats()

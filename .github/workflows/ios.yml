@@ -29,21 +29,24 @@ concurrency:
 
 jobs:
   ios:
-    # Godot 4.7.2's iOS engine library is built with Xcode 26 (iOS 26 SDK), so the app must be linked with it too
-    runs-on: macos-26
+    # The newest Xcode (5 Dec 2026, Randy: "the newest ios xcode version"): GitHub's Xcode 27 image (macOS 27, Apple
+    # Silicon). Godot 4.7.2's iOS engine library was built with Xcode 26; a newer Xcode links it fine (an older one can't)
+    runs-on: xcode-27
     timeout-minutes: 75
     env:
       GODOT_VERSION: "4.7.2"
     steps:
       - uses: actions/checkout@v4
 
-      - name: Xcode 26 and SCons
+      - name: Xcode 27 (the newest release on the runner) and SCons
         run: |
           ls -d /Applications/Xcode*.app
-          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
+          # the newest released Xcode 27 (a beta's folder name has "beta" or "Release_Candidate" in it: skipped)
+          X=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -v -i "beta\|release_candidate\|_rc" | sort -V | tail -n 1)
           if [ -n "$X" ]; then sudo xcode-select -s "$X/Contents/Developer"; fi
           xcodebuild -version
-          xcodebuild -version | grep -q "^Xcode 26" || { echo "Godot 4.7.2 needs Xcode 26 to link the app"; exit 1; }
+          xcodebuild -showsdks | grep -i iphoneos || true
+          xcodebuild -version | grep -q "^Xcode 27" || { echo "expected Xcode 27 on this runner"; exit 1; }
           python3 -m pip install --user --break-system-packages scons || brew install scons
           echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
 
@@ -51,7 +54,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ios_plugin/godot-cpp
-          key: godot-cpp-4.5-ios-arm64-sim2-min15-xcode26-v3
+          key: godot-cpp-4.5-ios-arm64-sim2-min15-xcode27-v1
 
       - name: Build the ARKit plugin
         run: bash ios_plugin/ci.sh plugin

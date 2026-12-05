@@ -184,15 +184,19 @@ class GearScreen extends MenuScreens.Screen:
 
 
 ## ------------------------------------------------------------ the gear drawer (in a match, on the right)
-## Randy, 11 Nov: "a menu on the right where I can always change the pool cue / table / ball set". It slides in
+## Randy, 11 Nov: "a menu on the right where I can always change the pool cue / table / ball set" (and the scene, 2 Dec
+## 2026). It slides in
 ## over the right-hand edge of the match; a tap on a tile puts that cue, table or ball set on at once (the match
 ## goes on: balls, turn and score stay as they are). A tap outside it, or its close button, slides it away.
 class GearDrawer extends Control:
 	signal closed
 
-	const DRAWER_KINDS := ["cue", "table", "balls"]
+	const DRAWER_KINDS := ["cue", "table", "balls", "scene"]
 	const W := 640.0
 	var kind := "cue"
+	## the match's stage (set by the HUD): the Scenes tab changes the scene round the table (2 Dec 2026, Randy: "choose
+	## the table / ball set / cue / scene in game")
+	var stage: Stage = null
 	var _panel: PanelContainer
 	var _grid: HFlowContainer
 	var _scroll: ScrollContainer
@@ -250,6 +254,8 @@ class GearDrawer extends Control:
 		tabs.add_theme_constant_override("h_separation", 10)
 		tabs.add_theme_constant_override("v_separation", 8)
 		for k in DRAWER_KINDS:
+			if k == "scene" and not scenes_shown():
+				continue
 			var tb := UIKit.button(GearScreens.KIND_TITLES[k], "ChipButton", GearScreens.KIND_ICONS[k])
 			tb.toggle_mode = true
 			tb.name = "DrawerTab_" + k
@@ -291,18 +297,34 @@ class GearDrawer extends Control:
 			fs -= 2
 		t.add_theme_font_size_override("font_size", fs)
 
+	## The scene can be seen in this match: always in Play in place; round an AR table only with "Scene background in
+	## AR" on (a developer option). The same rule as the pause menu's Scene row.
+	func scenes_shown() -> bool:
+		return stage == null or not stage.is_ar() or bool(Game.get_s("ar_background"))
+
+	## The scenes to pick from: ready ones; round an AR table only the ones with a sky (as the pause menu).
+	func _scene_list() -> Array:
+		var ar := stage != null and stage.is_ar()
+		return Catalog.SCENES.filter(func(e): return e.get("ready", true) and (not ar or int(e.get("sky", 0)) != 0))
+
+	## The item in use: for the scene, the one round the table now (an AR table has its own, picked for the match).
+	func _current() -> String:
+		if kind == "scene" and stage != null and stage.is_ar():
+			return stage.ar_scene_id()
+		return str(Game.get_s(Game.GEAR_KEYS[kind]))
+
 	## Only what the player owns (everything while "unlock everything" is on), least exotic first.
 	func _fill() -> void:
 		for c in _grid.get_children():
 			c.queue_free()
 		for k in _tabs.keys():
 			(_tabs[k] as Button).button_pressed = k == kind
-		var key: String = Game.GEAR_KEYS[kind]
-		var cur := str(Game.get_s(key))
+		var cur := _current()
 		var shown := 0
 		var total := 0
+		var pool: Array = _scene_list() if kind == "scene" else Catalog.kind_list(kind)
 		for r_want in 6:
-			for e in Catalog.kind_list(kind):
+			for e in pool:
 				if Catalog.rarity(e) != r_want:
 					continue
 				total += 1
@@ -331,13 +353,16 @@ class GearDrawer extends Control:
 		if is_instance_valid(tile) and is_instance_valid(_scroll):
 			_scroll.ensure_control_visible(tile)
 
-	## Puts it on at once (the match updates itself from the setting).
+	## Puts it on at once (the match updates itself from the setting). A scene round an AR table is that match's
+	## own (as the pause menu); in Play in place it is the player's scene (the one in Choose Gear).
 	func pick(id: String) -> void:
-		var key: String = Game.GEAR_KEYS[kind]
-		if str(Game.get_s(key)) == id:
+		if _current() == id:
 			return
 		Sfx.ui("toggle")
-		Game.set_s(key, id)
+		if kind == "scene" and stage != null and stage.is_ar():
+			stage.set_ar_scene(id)
+		else:
+			Game.set_s(Game.GEAR_KEYS[kind], id)
 		_fill()
 
 	func close() -> void:
