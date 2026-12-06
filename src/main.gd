@@ -6620,14 +6620,14 @@ func _tour_step(dir: String, s: String) -> void:
 			print("LOADVIDEO start %d" % Engine.get_frames_drawn())
 			await _wait(1.0)
 			# (6 Dec 2026, Randy: "can we make the pool stick actually do a ball break?") A full stroke at 30 frames a
-			# second took three frames, so the cue was never seen to hit anything. Now: a slow, deliberate draw-back,
+			# second took three frames, so the cue was never seen to hit anything. Now: a deliberate draw-back,
 			# a moment's pause, then the stroke and the first moments of the break in slow motion - the cue is seen
 			# driving into the cue ball and the cue ball into the rack - and back up to speed as the balls spread.
 			print("LOADVIDEO back %d" % Engine.get_frames_drawn())
-			for k in 30:
-				game.control.power = 0.95 * ease((k + 1) / 30.0, 0.45)
+			for k in 24:
+				game.control.power = 0.95 * ease((k + 1) / 24.0, 0.45)
 				await get_tree().process_frame
-			for k in 8:
+			for k in 6:
 				await get_tree().process_frame
 			Engine.time_scale = LV_SLOW
 			print("LOADVIDEO fire %d" % Engine.get_frames_drawn())
