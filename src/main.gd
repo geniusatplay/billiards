@@ -2833,6 +2833,12 @@ func _store_balls(dir: String, id: String, bs: String, named: bool) -> void:
 
 ## The tour's scripted player, for the tutorial recordings: the cue turns to the line, (for spin) the dot moves on
 ## the pad, the cue is drawn back, then the shot. Not slow: straight to the shot.
+## The loading video's break (tour step "loadvideo"): the game runs at this speed from the stroke until the cue ball
+## has broken the rack (LV_SLOW_FRAMES frames of the 30-a-second video), then speeds back up.
+const LV_SLOW := 0.22
+const LV_SLOW_FRAMES := 40
+
+
 func _human_shot(yaw: float, power: float, offset: Vector2, slow: bool) -> void:
 	if slow and game:
 		await _wait(0.6)
@@ -2870,7 +2876,7 @@ func _run_tour(dir: String) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			only = a.substr(7)
-	var steps := ["menu", "vs_ai", "pass_play", "controls", "settings", "help", "practice", "top", "aim", "pro_dial", "orbit_ring", "trackpad", "crank", "ghost_target", "thumbstick", "jump", "world_ar", "match_vs", "debug", "results", "ar", "input", "ar_blocked", "safe_area", "ios_check", "account", "hand", "rail_cue", "sound", "adjust", "music", "rematch", "lang", "ballsets", "loading", "notices", "scenes", "breakpos", "wheelzone", "ar_scene", "cues", "tables", "icons", "rewards", "online", "standin", "world", "options", "share", "update", "tutorial", "tut_lang", "pausemenu", "chest", "cueballs", "drawer", "pockets", "cushions", "feed", "freelook", "lang_feed", "lang_ads", "packages", "perf", "store", "breakview", "pkbake", "startaim", "placeturn", "pkcorner", "adsample", "loadvideo", "lang_name", "inplace", "leave", "lang_leave", "readyup", "lang_signin", "autosign", "assets", "combos", "analytics", "lang_consent", "menu_after", "spectate", "lang_gear", "cuepicks", "pvp"]
+	var steps := ["menu", "vs_ai", "pass_play", "controls", "settings", "help", "practice", "top", "aim", "pro_dial", "orbit_ring", "trackpad", "crank", "ghost_target", "thumbstick", "jump", "world_ar", "match_vs", "debug", "results", "ar", "input", "ar_blocked", "safe_area", "ios_check", "account", "hand", "rail_cue", "sound", "adjust", "music", "rematch", "lang", "ballsets", "loading", "notices", "scenes", "breakpos", "wheelzone", "ar_scene", "cues", "tables", "icons", "rewards", "online", "standin", "world", "options", "share", "update", "tutorial", "tut_lang", "pausemenu", "chest", "cueballs", "drawer", "pockets", "cushions", "feed", "freelook", "lang_feed", "lang_ads", "packages", "perf", "store", "breakview", "pkbake", "startaim", "placeturn", "pkcorner", "adsample", "loadvideo", "lang_name", "inplace", "leave", "lang_leave", "readyup", "lang_signin", "autosign", "assets", "combos", "analytics", "lang_consent", "menu_after", "spectate", "lang_gear", "cuepicks", "pvp", "table_resize"]
 	for s in steps:
 		if only != "" and not (s in only.split(",")):
 			continue
@@ -5427,6 +5433,101 @@ func _tour_step(dir: String, s: String) -> void:
 				all_ok = all_ok and r[1]
 				print("  %s  %s" % ["ok  " if r[1] else "FAIL", r[0]])
 			print("SOUND %s" % ("PASS" if all_ok else "FAIL"))
+		"table_resize":
+			# Debug → Table in the middle of a match (6 Dec 2026, Randy's photo: "some balls are stuck in the edge"):
+			# the balls go with the table, and a tap that only stops a gliding list leaves a slider alone
+			var res := []
+			start_match({"mode": "practice"})
+			await _wait(1.0)
+			game.fire(0.0, 1.0, Vector2.ZERO, 0.0)
+			await _wait(0.6)
+			game.fast_forward()
+			var t0 := Time.get_ticks_msec()
+			while game.state != PoolGame.State.AIM and Time.get_ticks_msec() - t0 < 90000:
+				await _wait(0.2)
+			var lined_up := func() -> Array:
+				var g: TableGeom = stage.table_view.geom
+				var worst := 0.0
+				var bad := []
+				for i in game.sim.n:
+					if game.sim.st[i] == PoolSim.ST_POCKETED:
+						continue
+					var v: BallView = game.views[i]
+					var q: Vector2 = game.sim.pos[i]
+					var off := v.position.distance_to(Vector3(q.x, g.ball_r, q.y))
+					var past := maxf(absf(q.x) - (g.a - g.ball_r), absf(q.y) - (g.b - g.ball_r))
+					worst = maxf(worst, past)
+					if off > 0.001 or past > 1e-4 or absf(v.radius - g.ball_r) > 1e-6 or not v.visible:
+						bad.append(game.sim.num[i])
+					for j in range(i + 1, game.sim.n):
+						if game.sim.st[j] != PoolSim.ST_POCKETED and q.distance_to(game.sim.pos[j]) < 2.0 * g.ball_r - 1e-4:
+							bad.append("%d+%d" % [game.sim.num[i], game.sim.num[j]])
+				return [game.sim.table == g and bad.is_empty(), "%s; worst %.1f mm past the cushion line" % [str(bad) if bad.size() > 0 else "every ball on the cloth", worst * 1000.0]]
+			res.append(["the break has stopped (the table is changed with the balls at rest)", game.state == PoolGame.State.AIM and not game.sim.is_moving()])
+			var before := game.sim.pos.duplicate()
+			Game.set_s("table_length", 1.98)
+			Game.set_s("table_width", 0.99)
+			await _wait(0.3)
+			var r7: Array = lined_up.call()
+			res.append(["7 ft chosen in the middle of the game: the game plays on the table on show (%s)" % r7[1], r7[0] and absf(game.sim.table.length - 1.98) < 1e-6])
+			await _shot(dir, "table_resize_7ft")
+			Game.set_s("ball_radius", 0.026)
+			await _wait(0.3)
+			var rr: Array = lined_up.call()
+			res.append(["smaller balls: new ball pictures, the game plays with them (%s)" % rr[1], rr[0] and absf(game.sim.R - 0.026) < 1e-6 and absf(game.cue_view.ball_r - 0.026) < 1e-6])
+			Game.reset_table()
+			await _wait(0.3)
+			var rb: Array = lined_up.call()
+			var back := 0.0
+			for i in game.sim.n:
+				if game.sim.st[i] != PoolSim.ST_POCKETED:
+					back = maxf(back, game.sim.pos[i].distance_to(before[i]))
+			res.append(["Reset table: back on the 8 ft table, the balls back near where they were (%.0f mm at most; %s)" % [back * 1000.0, rb[1]], rb[0] and back < 0.06])
+			game.fire(PI * 0.5, 0.8, Vector2.ZERO, 0.0)
+			await _wait(0.6)
+			game.fast_forward()
+			t0 = Time.get_ticks_msec()
+			while game.state != PoolGame.State.AIM and Time.get_ticks_msec() - t0 < 90000:
+				await _wait(0.2)
+			var ra: Array = lined_up.call()
+			res.append(["a shot afterwards stays on the table (%s)" % ra[1], ra[0]])
+			# the slider: a tap that only stops the list gliding from a swipe leaves the value as it was
+			var sc := ScrollContainer.new()
+			sc.position = Vector2(100, 100)
+			sc.size = Vector2(600, 300)
+			ui_root.add_child(sc)
+			var vb := VBoxContainer.new()
+			vb.custom_minimum_size = Vector2(580, 1200)
+			sc.add_child(vb)
+			var sl := Widgets.TouchSlider.new()
+			sl.custom_minimum_size = Vector2(560, 56)
+			sl.min_value = 0.0
+			sl.max_value = 1.0
+			sl.step = 0.01
+			sl.value = 0.5
+			vb.add_child(sl)
+			await _wait(0.2)
+			var tap := func(x: float, glide: bool) -> void:
+				var ev := InputEventMouseButton.new()
+				ev.button_index = MOUSE_BUTTON_LEFT
+				ev.position = Vector2(x, 28)
+				ev.pressed = true
+				sl._gui_input(ev)
+				if glide:
+					sc.scroll_vertical += 37
+				var up := ev.duplicate() as InputEventMouseButton
+				up.pressed = false
+				sl._gui_input(up)
+			tap.call(500.0, true)
+			var v_glide := sl.value
+			tap.call(500.0, false)
+			res.append(["slider: a tap that stops a gliding list leaves it (%.2f), a tap on a still list sets it (%.2f)" % [v_glide, sl.value], is_equal_approx(v_glide, 0.5) and sl.value > 0.8])
+			sc.queue_free()
+			var all_ok := true
+			for r in res:
+				all_ok = all_ok and r[1]
+				print("  %s  %s" % ["ok  " if r[1] else "FAIL", r[0]])
+			print("TABLE_RESIZE %s" % ("PASS" if all_ok else "FAIL"))
 		"adjust":
 			# AR: pause menu -> move / raise / lower the placed table (simulated ARCore)
 			var res := []
@@ -5478,6 +5579,14 @@ func _tour_step(dir: String, s: String) -> void:
 			hud.close_table_adjust()
 			await _wait(0.8)
 			res.append(["Done -> table stays exactly there, anchored", not stage.adjusting and not panel.visible and stage.table_root.global_position.distance_to(before_done) < 0.001 and stage.arcore.anchor_tracking == 2])
+			# (6 Dec 2026) and the balls are still exactly where the game has them, on the cloth
+			var off_mm := 0.0
+			for i in game.sim.n:
+				if game.sim.st[i] != PoolSim.ST_POCKETED:
+					var bv: BallView = game.views[i]
+					var want := stage.table_root.global_transform * Vector3(game.sim.pos[i].x, bv.radius, game.sim.pos[i].y)
+					off_mm = maxf(off_mm, bv.global_position.distance_to(want) / stage.table_scale() * 1000.0)
+			res.append(["the balls moved with the table (%.2f mm off at most)" % off_mm, off_mm < 0.5])
 			hud.open_table_adjust()
 			await _wait(0.2)
 			for b in panel.find_children("*", "Button", true, false):
@@ -6500,6 +6609,8 @@ func _tour_step(dir: String, s: String) -> void:
 				var nd = stage.get(nm)
 				if nd is Node3D:
 					(nd as Node3D).visible = false
+			# (the overview, so that firing doesn't swap the aim view for it and the camera stays where it is put)
+			stage.set_view(Stage.View.OVERVIEW)
 			_store_cam(Vector3(float(lv[4]), float(lv[3]), float(lv[5])), float(lv[1]), float(lv[2]), float(lv[0]))
 			await _wait(0.8)
 			if "--lvstill" in OS.get_cmdline_user_args():
@@ -6507,8 +6618,28 @@ func _tour_step(dir: String, s: String) -> void:
 				get_tree().quit()
 				return
 			print("LOADVIDEO start %d" % Engine.get_frames_drawn())
-			await _wait(0.6)
-			await _human_shot(0.0, 0.95, Vector2.ZERO, true)
+			await _wait(1.0)
+			# (6 Dec 2026, Randy: "can we make the pool stick actually do a ball break?") A full stroke at 30 frames a
+			# second took three frames, so the cue was never seen to hit anything. Now: a slow, deliberate draw-back,
+			# a moment's pause, then the stroke and the first moments of the break in slow motion - the cue is seen
+			# driving into the cue ball and the cue ball into the rack - and back up to speed as the balls spread.
+			print("LOADVIDEO back %d" % Engine.get_frames_drawn())
+			for k in 30:
+				game.control.power = 0.95 * ease((k + 1) / 30.0, 0.45)
+				await get_tree().process_frame
+			for k in 8:
+				await get_tree().process_frame
+			Engine.time_scale = LV_SLOW
+			print("LOADVIDEO fire %d" % Engine.get_frames_drawn())
+			game.fire(0.0, 0.95, Vector2.ZERO, 0.0)
+			game.control.power = 0.0
+			for k in LV_SLOW_FRAMES:
+				await get_tree().process_frame
+			for k in 18:
+				var t_up := (k + 1) / 18.0
+				Engine.time_scale = lerpf(LV_SLOW, 1.0, t_up * t_up * (3.0 - 2.0 * t_up))
+				await get_tree().process_frame
+			Engine.time_scale = 1.0
 			var t_lv := 0.0
 			while game.state != PoolGame.State.AIM and t_lv < 14.0:
 				await _wait(0.2)

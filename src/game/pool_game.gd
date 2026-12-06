@@ -243,6 +243,7 @@ func setup(p_stage: Stage, p_layer: Control, cfg: Dictionary) -> void:
 	_apply_assist()
 	set_control_scheme(Game.scheme())
 	Game.settings_changed.connect(_on_setting)
+	Game.table_changed.connect(_on_table_changed)      # (after the stage's own rebuild: it connected first)
 	if not cfg.get("warmup", false) and not tutorial:
 		Game.bump_stat("games")
 
@@ -346,6 +347,59 @@ func _on_setting(k: String) -> void:
 			if not looks_online():
 				ball_set = str(Game.get_s("ball_set"))
 				_build_views()
+
+
+## Debug → Table can change the table's size in the middle of a match (the length / width / ball size sliders, the
+## 7 / 8 / 9 ft chips, Reset table). The stage rebuilds the table on show at once; until 6 Dec 2026 the simulator
+## kept playing on the old one, so on a smaller table the balls lay in the rails (Randy's photo: "some balls are
+## stuck in the edge"). Now the balls go with the table: each keeps its place in proportion to the new cloth
+## (moved clear of the others if need be), the simulator plays on the new table, and a new ball size gets new pictures.
+func _on_table_changed() -> void:
+	var g: TableGeom = stage.table_view.geom
+	if sim == null or g == null or g == sim.table:
+		return
+	var old: TableGeom = sim.table
+	var old_r := sim.R
+	sim.set_table(g)
+	sim.rail_height = stage.table_view.rail_height
+	if is_equal_approx(g.length, old.length) and is_equal_approx(g.width, old.width) and is_equal_approx(g.ball_r, old_r) \
+			and is_equal_approx(g.pocket_scale, old.pocket_scale):
+		return      # (the same size: only the look or the height changed)
+	undo_sim = null      # a shot played on the old table can't be taken back onto this one
+	var kx := (g.a - g.ball_r) / maxf(old.a - old_r, 0.01)
+	var ky := (g.b - g.ball_r) / maxf(old.b - old_r, 0.01)
+	for i in sim.n:
+		if sim.st[i] != PoolSim.ST_POCKETED:
+			sim.pos[i] = Vector2(sim.pos[i].x * kx, sim.pos[i].y * ky)
+	var lim := Vector2(g.a - g.ball_r, g.b - g.ball_r)
+	for i in sim.n:
+		if sim.st[i] != PoolSim.ST_POCKETED and not sim.is_spot_free(sim.pos[i], i):
+			# the nearest free spot all round (two balls that touched are a little closer on a smaller table)
+			var p0: Vector2 = sim.pos[i].clamp(-lim, lim)
+			var spot := p0
+			for ring in range(0, 60):
+				var found := false
+				for k in (1 if ring == 0 else 24):
+					var cand: Vector2 = p0 + Vector2.from_angle(TAU * k / 24.0) * sim.R * 0.25 * ring
+					if sim.is_spot_free(cand, i):
+						spot = cand
+						found = true
+						break
+				if found:
+					break
+			sim.pos[i] = spot
+	if not is_equal_approx(g.ball_r, old_r):
+		_build_views()
+		cue_view.ball_r = sim.R
+		var tm := _hand_ring.mesh as TorusMesh
+		tm.inner_radius = sim.R * 1.35
+		tm.outer_radius = sim.R * 1.8
+	else:
+		for i in sim.n:
+			if sim.st[i] != PoolSim.ST_POCKETED:
+				views[i].place(sim.pos[i])
+	(_kitchen.mesh as PlaneMesh).size = Vector2(g.a * 0.5, g.b * 2.0)
+	_kitchen.position = Vector3(-g.a * 0.75, 0.0015, 0.0)
 
 
 func begin() -> void:

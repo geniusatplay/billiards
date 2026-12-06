@@ -305,7 +305,10 @@ class TouchSlider extends HSlider:
 					_mode = 1
 					_set_from_x(mb.position.x)
 			else:
-				if _pressed and _mode == 0:
+				# a tap sets the value - unless the list was still gliding from a swipe and the tap only stopped it
+				# (6 Dec 2026: on the Debug page that tap could change the table's size without anyone noticing)
+				var gliding := _scroll != null and _scroll.scroll_vertical != _scroll_start
+				if _pressed and _mode == 0 and not gliding:
 					_set_from_x(mb.position.x)   # a tap
 				_pressed = false
 				_mode = 0
