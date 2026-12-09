@@ -15,6 +15,7 @@ enum View { OVERVIEW, AIM, TOP, SPECTATE }
 
 const STUDIO_FOV := 50.0          # vertical FOV on 16:9 and wider screens
 const WIDE_ASPECT := 16.0 / 9.0
+var fov_override := 0.0          # > 0: the studio camera keeps this vertical FOV (tour pictures)
 
 var mode := Mode.STUDIO
 var view := View.OVERVIEW
@@ -1192,6 +1193,9 @@ func _process(delta: float) -> void:
 ## On screens narrower than 16:9 (tablets, foldables) widen the vertical FOV so the horizontal view
 ## matches 16:9 and the table isn't cropped at the sides.
 func _fit_studio_fov() -> void:
+	if fov_override > 0.0:
+		studio_cam.fov = fov_override      # (a picture made by the tour: the app icons, 8 Dec 2026)
+		return
 	var vp := get_viewport().get_visible_rect().size
 	var aspect := vp.x / maxf(vp.y, 1.0)
 	var half_v := deg_to_rad(STUDIO_FOV * 0.5)

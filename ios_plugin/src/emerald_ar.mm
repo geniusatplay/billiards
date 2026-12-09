@@ -16,6 +16,7 @@
 // same world as ARKit's (gravity aligned); the camera pose is "display oriented" like ARCore's.
 
 #import <ARKit/ARKit.h>
+#import <AppTrackingTransparency/AppTrackingTransparency.h>
 #import <AVFoundation/AVFoundation.h>
 #import <AuthenticationServices/AuthenticationServices.h>
 #import <GameKit/GameKit.h>
@@ -24,6 +25,7 @@
 #import <UIKit/UIKit.h>
 #import <simd/simd.h>
 #import <objc/message.h>
+#import <objc/runtime.h>
 
 #include <sys/utsname.h>
 #include <cfloat>
@@ -1004,6 +1006,323 @@ void EmeraldAR::crashlyticsLog(const String &p_text) {
 	}
 }
 
+// ---- 8 Dec 2026: Google AdMob for the game's three advert moments (src/autoload/ads.gd). The Google Mobile Ads SDK and
+// Google's User Messaging Platform are linked into the app by ios_plugin/ci.sh (CocoaPods); this library finds them by
+// name (NSClassFromString + objc_msgSend), like Firebase, so it builds without their headers and an app without them
+// just says "not available". Start: Google's consent form where the law asks for one, then Apple's tracking question
+// (NSUserTrackingUsageDescription, from make_preset.py), then the SDK. Same state JSON as the Android side
+// (AdsBridge.java): init, one load state per moment, "show".
+@interface EARAds : NSObject
+@property(nonatomic, copy) NSString *phase;
+@property(nonatomic, copy) NSString *consent;
+@property(nonatomic, copy) NSString *att;
+@property(nonatomic, copy) NSString *show;
+@property(nonatomic, copy) NSString *showing;
+@property(nonatomic) BOOL earned;
+@property(nonatomic) BOOL started;
+@property(nonatomic) BOOL sdkStarting;
+@property(nonatomic, strong) NSMutableDictionary *loads;
+@property(nonatomic, strong) NSMutableDictionary *ads;
+@property(nonatomic, strong) NSArray *tests;
+@property(nonatomic, copy) NSString *rating;
+@end
+
+static UIViewController *ear_top_vc() {
+	UIViewController *top = ear_key_window().rootViewController;
+	while (top.presentedViewController && !top.presentedViewController.isBeingDismissed) {
+		top = top.presentedViewController;
+	}
+	return top;
+}
+
+static NSString *ear_ns(const godot::String &p_s) {
+	return [NSString stringWithUTF8String:p_s.utf8().get_data()];
+}
+
+@implementation EARAds
+
+- (instancetype)init {
+	if ((self = [super init])) {
+		_phase = @"";
+		_consent = @"";
+		_att = @"";
+		_show = @"";
+		_showing = @"";
+		_loads = [NSMutableDictionary dictionary];
+		_ads = [NSMutableDictionary dictionary];
+		// the SDK checks the delegate against Google's protocol: say this class has it
+		Protocol *p = NSProtocolFromString(@"GADFullScreenContentDelegate");
+		if (p && !class_conformsToProtocol([EARAds class], p)) {
+			class_addProtocol([EARAds class], p);
+		}
+	}
+	return self;
+}
+
++ (BOOL)available {
+	return NSClassFromString(@"GADMobileAds") != nil && NSClassFromString(@"UMPConsentInformation") != nil &&
+		[NSBundle.mainBundle objectForInfoDictionaryKey:@"GADApplicationIdentifier"] != nil;
+}
+
+- (BOOL)startTests:(NSArray *)tests rating:(NSString *)rating {
+	if (self.started) {
+		return YES;
+	}
+	self.started = YES;
+	self.tests = tests;
+	self.rating = rating;
+	self.phase = @"consent";
+	dispatch_async(dispatch_get_main_queue(), ^{
+		[self consentThen:^{
+			[self trackingThen:^{
+				[self startSdk];
+			}];
+		}];
+	});
+	return YES;
+}
+
+// Google's consent form (shown only where a law asks for one and no answer is stored)
+- (void)consentThen:(void (^)(void))next {
+	Class uci = NSClassFromString(@"UMPConsentInformation");
+	id ci = [uci performSelector:@selector(sharedInstance)];
+	id params = [[NSClassFromString(@"UMPRequestParameters") alloc] init];
+	if ([params respondsToSelector:@selector(setTagForUnderAgeOfConsent:)]) {
+		((void (*)(id, SEL, BOOL))objc_msgSend)(params, @selector(setTagForUnderAgeOfConsent:), NO);
+	}
+	if (self.tests.count > 0) {
+		id dbg = [[NSClassFromString(@"UMPDebugSettings") alloc] init];
+		[dbg performSelector:@selector(setTestDeviceIdentifiers:) withObject:self.tests];
+		[params performSelector:@selector(setDebugSettings:) withObject:dbg];
+	}
+	__block BOOL went = NO;
+	void (^go)(void) = ^{
+		if (went) {
+			return;
+		}
+		BOOL can = ((BOOL (*)(id, SEL))objc_msgSend)(ci, @selector(canRequestAds));
+		if (can) {
+			went = YES;
+			next();
+		}
+	};
+	((void (*)(id, SEL, id, void (^)(NSError *)))objc_msgSend)(ci,
+			@selector(requestConsentInfoUpdateWithParameters:completionHandler:), params, ^(NSError *err) {
+		dispatch_async(dispatch_get_main_queue(), ^{
+			if (err) {
+				NSLog(@"[EmeraldAR] ads: consent info: %@", err);
+				self.consent = @"update failed";
+				go();       // an answer from an earlier session
+				if (!went) {
+					self.phase = @"error:consent";
+				}
+				return;
+			}
+			((void (*)(id, SEL, UIViewController *, void (^)(NSError *)))objc_msgSend)(NSClassFromString(@"UMPConsentForm"),
+					@selector(loadAndPresentIfRequiredFromViewController:completionHandler:), ear_top_vc(), ^(NSError *ferr) {
+				dispatch_async(dispatch_get_main_queue(), ^{
+					if (ferr) {
+						NSLog(@"[EmeraldAR] ads: consent form: %@", ferr);
+					}
+					self.consent = [NSString stringWithFormat:@"%ld",
+							(long)((NSInteger (*)(id, SEL))objc_msgSend)(ci, @selector(consentStatus))];
+					go();
+					if (!went) {
+						self.phase = @"error:no consent";
+					}
+				});
+			});
+		});
+	});
+	// (Google's guidance: an answer stored in an earlier session lets the SDK start at once)
+	go();
+}
+
+// Apple's tracking question (once; later launches just read the answer)
+- (void)trackingThen:(void (^)(void))next {
+	self.phase = @"tracking";
+	if (ATTrackingManager.trackingAuthorizationStatus != ATTrackingManagerAuthorizationStatusNotDetermined) {
+		self.att = [NSString stringWithFormat:@"%lu", (unsigned long)ATTrackingManager.trackingAuthorizationStatus];
+		next();
+		return;
+	}
+	[ATTrackingManager requestTrackingAuthorizationWithCompletionHandler:^(ATTrackingManagerAuthorizationStatus st) {
+		dispatch_async(dispatch_get_main_queue(), ^{
+			self.att = [NSString stringWithFormat:@"%lu", (unsigned long)st];
+			next();
+		});
+	}];
+}
+
+- (void)startSdk {
+	if (self.sdkStarting) {
+		return;
+	}
+	self.sdkStarting = YES;
+	self.phase = @"starting";
+	id gma = [NSClassFromString(@"GADMobileAds") performSelector:@selector(sharedInstance)];
+	id rc = [gma performSelector:@selector(requestConfiguration)];
+	if (self.tests.count > 0 && [rc respondsToSelector:@selector(setTestDeviceIdentifiers:)]) {
+		[rc performSelector:@selector(setTestDeviceIdentifiers:) withObject:self.tests];
+	}
+	if ([rc respondsToSelector:@selector(setMaxAdContentRating:)]) {
+		[rc performSelector:@selector(setMaxAdContentRating:) withObject:self.rating];   // "G", "PG", "T", "MA"
+	}
+	if ([rc respondsToSelector:@selector(setTagForChildDirectedTreatment:)]) {
+		[rc performSelector:@selector(setTagForChildDirectedTreatment:) withObject:@NO];
+	}
+	if ([rc respondsToSelector:@selector(setTagForUnderAgeOfConsent:)]) {
+		[rc performSelector:@selector(setTagForUnderAgeOfConsent:) withObject:@NO];
+	}
+	((void (*)(id, SEL, void (^)(id)))objc_msgSend)(gma, @selector(startWithCompletionHandler:), ^(id status) {
+		dispatch_async(dispatch_get_main_queue(), ^{
+			self.phase = @"ready";
+			NSLog(@"[EmeraldAR] ads: Mobile Ads SDK ready");
+		});
+	});
+}
+
+- (BOOL)load:(NSString *)moment unit:(NSString *)unit rewarded:(BOOL)rewarded {
+	if (![self.phase isEqualToString:@"ready"] || unit.length == 0) {
+		return NO;
+	}
+	self.loads[moment] = @"loading";
+	[self.ads removeObjectForKey:moment];
+	id req = [NSClassFromString(@"GADRequest") performSelector:@selector(request)];
+	void (^done)(id, NSError *) = ^(id ad, NSError *err) {
+		dispatch_async(dispatch_get_main_queue(), ^{
+			if (ad && !err) {
+				self.ads[moment] = ad;
+				self.loads[moment] = @"loaded";
+			} else {
+				self.loads[moment] = [NSString stringWithFormat:@"failed:%ld %@", (long)err.code, err.localizedDescription ?: @""];
+			}
+		});
+	};
+	Class c = NSClassFromString(rewarded ? @"GADRewardedAd" : @"GADInterstitialAd");
+	((void (*)(id, SEL, NSString *, id, void (^)(id, NSError *)))objc_msgSend)(c,
+			@selector(loadWithAdUnitID:request:completionHandler:), unit, req, done);
+	return YES;
+}
+
+- (BOOL)present:(NSString *)moment {
+	id ad = self.ads[moment];
+	[self.ads removeObjectForKey:moment];
+	[self.loads removeObjectForKey:moment];
+	if (ad == nil) {
+		self.show = [NSString stringWithFormat:@"failed:%@ nothing loaded", moment];
+		return NO;
+	}
+	self.showing = moment;
+	self.earned = NO;
+	self.show = [@"showing:" stringByAppendingString:moment];
+	[ad performSelector:@selector(setFullScreenContentDelegate:) withObject:self];
+	self.ads[@"__on_screen"] = ad;      // (kept alive while it plays)
+	UIViewController *vc = ear_top_vc();
+	if ([ad respondsToSelector:@selector(presentFromRootViewController:userDidEarnRewardHandler:)]) {
+		// the reward only when the SDK says it was earned
+		((void (*)(id, SEL, UIViewController *, void (^)(void)))objc_msgSend)(ad,
+				@selector(presentFromRootViewController:userDidEarnRewardHandler:), vc, ^{
+			self.earned = YES;
+		});
+	} else {
+		[ad performSelector:@selector(presentFromRootViewController:) withObject:vc];
+	}
+	return YES;
+}
+
+// GADFullScreenContentDelegate
+- (void)adDidDismissFullScreenContent:(id)ad {
+	self.show = [NSString stringWithFormat:@"%@:%@", self.earned ? @"earned" : @"closed", self.showing];
+	[self.ads removeObjectForKey:@"__on_screen"];
+}
+
+- (void)ad:(id)ad didFailToPresentFullScreenContentWithError:(NSError *)error {
+	self.show = [NSString stringWithFormat:@"failed:%@ %ld %@", self.showing, (long)error.code, error.localizedDescription ?: @""];
+	[self.ads removeObjectForKey:@"__on_screen"];
+}
+
+- (NSString *)state {
+	NSMutableDictionary *o = [NSMutableDictionary dictionaryWithDictionary:self.loads];
+	o[@"init"] = self.phase ?: @"";
+	o[@"consent"] = self.consent ?: @"";
+	o[@"att"] = self.att ?: @"";
+	o[@"show"] = self.show ?: @"";
+	NSData *d = [NSJSONSerialization dataWithJSONObject:o options:0 error:nil];
+	return d ? [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] : @"{}";
+}
+
+- (BOOL)privacyRequired {
+	id ci = [NSClassFromString(@"UMPConsentInformation") performSelector:@selector(sharedInstance)];
+	if (![ci respondsToSelector:@selector(privacyOptionsRequirementStatus)]) {
+		return NO;
+	}
+	return ((NSInteger (*)(id, SEL))objc_msgSend)(ci, @selector(privacyOptionsRequirementStatus)) == 1;  // required
+}
+
+- (void)showPrivacy {
+	Class f = NSClassFromString(@"UMPConsentForm");
+	if (![f respondsToSelector:@selector(presentPrivacyOptionsFormFromViewController:completionHandler:)]) {
+		return;
+	}
+	((void (*)(id, SEL, UIViewController *, void (^)(NSError *)))objc_msgSend)(f,
+			@selector(presentPrivacyOptionsFormFromViewController:completionHandler:), ear_top_vc(), ^(NSError *e) {
+		if (e) {
+			NSLog(@"[EmeraldAR] ads: privacy options: %@", e);
+		}
+	});
+}
+
+@end
+
+static EARAds *ear_ads() {
+	static EARAds *a = nil;
+	if (a == nil) {
+		a = [[EARAds alloc] init];
+	}
+	return a;
+}
+
+bool EmeraldAR::adsAvailable() {
+	return [EARAds available];
+}
+
+bool EmeraldAR::adsInit(const String &p_test_devices, const String &p_max_rating) {
+	if (![EARAds available]) {
+		return false;
+	}
+	NSMutableArray *tests = [NSMutableArray array];
+	for (NSString *t in [ear_ns(p_test_devices) componentsSeparatedByString:@","]) {
+		NSString *x = [t stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+		if (x.length > 0) {
+			[tests addObject:x];
+		}
+	}
+	return [ear_ads() startTests:tests rating:ear_ns(p_max_rating)];
+}
+
+bool EmeraldAR::adsLoad(const String &p_moment, const String &p_unit, bool p_rewarded) {
+	return [EARAds available] && [ear_ads() load:ear_ns(p_moment) unit:ear_ns(p_unit) rewarded:p_rewarded];
+}
+
+bool EmeraldAR::adsShow(const String &p_moment) {
+	return [EARAds available] && [ear_ads() present:ear_ns(p_moment)];
+}
+
+String EmeraldAR::adsState() {
+	return [EARAds available] ? ear_str([ear_ads() state]) : String("{}");
+}
+
+bool EmeraldAR::adsPrivacyOptionsRequired() {
+	return [EARAds available] && [ear_ads() privacyRequired];
+}
+
+void EmeraldAR::adsShowPrivacyOptions() {
+	if ([EARAds available]) {
+		[ear_ads() showPrivacy];
+	}
+}
+
 String EmeraldAR::getLastError() {
 	return ear_str([EAR_HOST lastError]);
 }
@@ -1066,6 +1385,13 @@ void EmeraldAR::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("analyticsSetEnabled", "on"), &EmeraldAR::analyticsSetEnabled);
 	ClassDB::bind_method(D_METHOD("analyticsLog", "name", "json"), &EmeraldAR::analyticsLog);
 	ClassDB::bind_method(D_METHOD("crashlyticsLog", "text"), &EmeraldAR::crashlyticsLog);
+	ClassDB::bind_method(D_METHOD("adsAvailable"), &EmeraldAR::adsAvailable);
+	ClassDB::bind_method(D_METHOD("adsInit", "test_devices", "max_rating"), &EmeraldAR::adsInit);
+	ClassDB::bind_method(D_METHOD("adsLoad", "moment", "unit", "rewarded"), &EmeraldAR::adsLoad);
+	ClassDB::bind_method(D_METHOD("adsShow", "moment"), &EmeraldAR::adsShow);
+	ClassDB::bind_method(D_METHOD("adsState"), &EmeraldAR::adsState);
+	ClassDB::bind_method(D_METHOD("adsPrivacyOptionsRequired"), &EmeraldAR::adsPrivacyOptionsRequired);
+	ClassDB::bind_method(D_METHOD("adsShowPrivacyOptions"), &EmeraldAR::adsShowPrivacyOptions);
 	ClassDB::bind_method(D_METHOD("getLastError"), &EmeraldAR::getLastError);
 	ClassDB::bind_method(D_METHOD("getInfo"), &EmeraldAR::getInfo);
 	ClassDB::bind_method(D_METHOD("start", "w", "h"), &EmeraldAR::start);

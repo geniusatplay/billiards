@@ -2389,6 +2389,196 @@ func _pvp_pictures(dir: String) -> void:
 	print("PVP done")
 
 
+## App icon options from the special cue + table sets (8 Dec 2026, Randy: "game icons from the tables set like the
+## current image 6"): the opponent's turn on a broken rack ("d"), as PvP picture opp_4, without the game's buttons, on a
+## square screen. --iccams=name:dist:pitch[,...] (camera kinds from PVP_CAM, their distance and height changed),
+## --cue=id,id picks sets, --lays=<json> keeps the broken rack. Files: icon_<cue>_<camera>.png
+func _icon_sets(dir: String) -> void:
+	# 8 Dec 2026, Randy: "just re-create this scene here & give me images without the gui etc with the table at the
+	# middle of the scene for each table style at the first 10" (this scene: store picture 6, PvP opp_4 on the Runestone
+	# table in Crystal Cavern). --icscene=<scene> (cavern), --combos=table:cue:balls;... one picture each, --lays=<json>
+	# the broken racks (tools/store_shots/store_lays.json: the store pictures' own), --icfill= how much of the square the
+	# table's box fills, --icfov= the lens. The camera looks the way PvP picture opp_4's does, moved so that the table
+	# sits in the middle of the square. Files: icon_<n>_<table>.png
+	var lay_file := ""
+	var scene := "cavern"
+	var combos: Array = [["runestone", "cue_rune_circle", "gemstone"]]
+	var fill := 0.88
+	var fov := 50.0
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--lays="):
+			lay_file = arg.substr(7)
+		elif arg.begins_with("--icscene="):
+			scene = arg.substr(10)
+		elif arg.begins_with("--combos="):
+			combos = []
+			for c in arg.substr(9).split(";", false):
+				combos.append(Array(c.split(":")))
+		elif arg.begins_with("--icfill="):
+			fill = float(arg.substr(9))
+		elif arg.begins_with("--icfov="):
+			fov = float(arg.substr(8))
+	var keep := _store_begin()
+	Game.progress["username"] = "emerald.ace"
+	var saved: Variant = null
+	if lay_file != "" and FileAccess.file_exists(lay_file):
+		saved = JSON.parse_string(FileAccess.get_file_as_string(lay_file))
+	if saved is Dictionary and (saved as Dictionary).has("d"):
+		_store_lays["d"] = _store_lay_from(saved["d"])
+	else:
+		_store_lays["d"] = await _store_break_layout(0.021)
+	for ci in combos.size():
+		var c: Array = combos[ci]
+		var tb := str(c[0])
+		var cue := str(c[1])
+		var balls := str(c[2])
+		_store_gear(scene, tb, cue, balls)
+		var fi := FillIn.make("emerald.ace", 27, 7300 + ci)
+		fi["cue"] = cue
+		fi["table"] = tb
+		fi["balls"] = balls
+		fi["they_break"] = false
+		_end_match()
+		start_match({"mode": "versus", "vs_ai": true, "ai_level": int(fi["ai_level"]), "fill_in": fi, "keep_scene": true})
+		await _wait(1.5)
+		var yaw := await _pvp_turn(_store_lays["d"], 1, 1)
+		hud.visible = false
+		await _wait(2.0)
+		stage.call("_snap_orbit")
+		_pvp_cam("behind", yaw)          # store picture 6's camera ...
+		await _wait(0.5)
+		stage.fov_override = fov
+		# ... the same way round and as high, the table in the middle of the square
+		await _wait(1.5)
+		await _icon_frame(rad_to_deg(float(stage.get("_want_yaw"))), rad_to_deg(float(stage.get("_want_pitch"))), fill,
+			dir.path_join("icon_%d_%s_points.json" % [ci + 1, tb]))
+		await _shot(dir, "icon_%d_%s" % [ci + 1, tb])
+		stage.reset_manual()
+		stage.fov_override = 0.0
+		hud.visible = true
+		game.process_mode = Node.PROCESS_MODE_INHERIT
+		print("ICONSET %d %s %s %s" % [ci + 1, tb, cue, balls])
+	_store_end(keep)
+	print("ICONSETS done")
+
+## App icon pictures (8 Dec 2026, Randy: "the table should be centered at the image & a good break ... create the first
+## scene and angle ... do the same angle just switch tables / sticks ... for the other table and stick combos at the
+## first 10 screenshots"): the break, caught as the rack flies apart, the whole table in the middle of a square screen.
+## --icscene=<scene> one scene for all, --combos=table:cue:balls;... , --icviews=yaw(deg):fill:pitch(deg)[,...] (fill: how
+## much of the picture the table's box fills), --ictimes=seconds after the stroke [,...], --icfov=degrees (34: a longer
+## lens than the game's, the table less stretched). Run with --fixed-fps 30 (the break caught at the same moment on every
+## table). Files: brk_<n>_<table>_v<k>_t<ms>.png
+func _icon_breaks(dir: String) -> void:
+	var scene := "orbit"
+	var combos: Array = [["galaxy", "cue_galaxy", "galaxy"]]
+	var views: Array = [[-120.0, 2.4, 35.0, -0.3]]
+	var times: Array = [0.35]
+	var fov := 34.0
+	var cue_gap := 0.0
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--icgap="):
+			cue_gap = float(arg.substr(8))
+		elif arg.begins_with("--icfov="):
+			fov = float(arg.substr(8))
+		elif arg.begins_with("--icscene="):
+			scene = arg.substr(10)
+		elif arg.begins_with("--combos="):
+			combos = []
+			for c in arg.substr(9).split(";", false):
+				combos.append(Array(c.split(":")))
+		elif arg.begins_with("--icviews="):
+			views = []
+			for c in arg.substr(10).split(","):
+				var p := c.split(":")
+				views.append([float(p[0]), float(p[1]), float(p[2]), float(p[3]) if p.size() > 3 else 0.0])
+		elif arg.begins_with("--ictimes="):
+			times = []
+			for t in arg.substr(10).split(","):
+				times.append(float(t))
+	var keep := _store_begin()
+	Game.set_s("ar_mode", "studio")
+	for ci in combos.size():
+		var c: Array = combos[ci]
+		_store_gear(scene, str(c[0]), str(c[1]), str(c[2]))
+		for vi in views.size():
+			var v: Array = views[vi]
+			_end_match()
+			start_match({"mode": "practice", "keep_scene": true})
+			await _wait(1.5)
+			hud.visible = false
+			stage.set_view(Stage.View.OVERVIEW)
+			stage.fov_override = fov
+			await _icon_frame(float(v[0]), float(v[2]), float(v[1]))
+			await _wait(1.0)
+			var cb0: Vector2 = game.cue_ball_pos()
+			var elev0: float = game.min_elevation(0.0, Vector2.ZERO)
+			game.fire(0.0, 1.0, Vector2.ZERO, 0.0)
+			var t_at := 0.0
+			for t in times:
+				await _wait(maxf(0.001, float(t) - t_at))
+				t_at = float(t)
+				Engine.time_scale = 0.0001
+				# the stick kept in the picture, just through where the white ball was (the game takes it away
+				# once the balls are rolling)
+				game.cue_view.visible = true
+				game.cue_view.aim(cb0, 0.0, elev0, Vector2.ZERO, cue_gap)
+				await _shot(dir, "brk_%d_%s_v%d_t%03d" % [ci + 1, str(c[0]), vi + 1, int(round(float(t) * 1000.0))])
+				Engine.time_scale = 1.0
+		print("ICONBREAK %s %s %s" % [str(c[0]), str(c[1]), str(c[2])])
+	Engine.time_scale = 1.0
+	stage.fov_override = 0.0
+	_store_end(keep)
+	print("ICONBREAKS done")
+
+
+## The camera at this turn and height, moved and brought in so that the whole table sits in the middle of the
+## picture, filling `fill` of it (its box's corners measured on the screen, six times over).
+func _icon_frame(yaw_deg: float, pitch_deg: float, fill: float, save_to := "") -> void:
+	var cam: Camera3D = stage.studio_cam
+	# every part of the table (rails, cloth, body, legs) as its own box: their corners hug the table's outline
+	var pts: Array[Vector3] = []
+	for n in stage.table_view.find_children("*", "MeshInstance3D", true, false):
+		var m := n as MeshInstance3D
+		if not m.is_visible_in_tree() or m.is_queued_for_deletion():
+			continue
+		var b: AABB = m.global_transform * m.get_aabb()
+		for k in 8:
+			pts.append(b.get_endpoint(k))
+	var box := AABB(pts[0], Vector3.ZERO)
+	for q in pts:
+		box = box.expand(q)
+	var target := box.get_center()
+	var dist := 5.0
+	var vps := get_viewport().get_visible_rect().size
+	var mn := Vector2.ZERO
+	var mx := Vector2.ZERO
+	for it in 8:
+		_store_cam(stage.table_root.to_local(target), dist, pitch_deg, deg_to_rad(yaw_deg))
+		await get_tree().process_frame
+		await get_tree().process_frame
+		mn = Vector2(INF, INF)
+		mx = Vector2(-INF, -INF)
+		for q in pts:
+			var sp := cam.unproject_position(q)
+			mn = mn.min(sp)
+			mx = mx.max(sp)
+		var c := (mn + mx) * 0.5
+		var r := maxf((mx.x - mn.x) / vps.x, (mx.y - mn.y) / vps.y)
+		var px := 2.0 * dist * tan(deg_to_rad(cam.fov * 0.5)) / vps.y
+		target += cam.global_basis.x * (c.x - vps.x * 0.5) * px - cam.global_basis.y * (c.y - vps.y * 0.5) * px
+		dist *= r / fill
+	print("ICONFRAME yaw %.0f pitch %.0f dist %.2f table on screen %s - %s of %s" % [yaw_deg, pitch_deg, dist, str(mn), str(mx), str(vps)])
+	if save_to != "":
+		# the table's outline points on the screen, for making the icons (each shape keeps all of them inside)
+		var out := []
+		for q in pts:
+			var sp := cam.unproject_position(q)
+			out.append([sp.x, sp.y])
+		var f := FileAccess.open(save_to, FileAccess.WRITE)
+		f.store_string(JSON.stringify({"size": [vps.x, vps.y], "points": out}))
+		f.close()
+
+
 ## The match in the middle of the game: a broken rack, `seat` to play (0 the player, 1 the opponent) on `group`, the
 ## cue ball moved behind that group's easiest pot. Returns the stick's yaw. The one match is set up again for every
 ## picture (a new match each time is slow on a software renderer).
@@ -2876,11 +3066,11 @@ func _run_tour(dir: String) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			only = a.substr(7)
-	var steps := ["menu", "vs_ai", "pass_play", "controls", "settings", "help", "practice", "top", "aim", "pro_dial", "orbit_ring", "trackpad", "crank", "ghost_target", "thumbstick", "jump", "world_ar", "match_vs", "debug", "results", "ar", "input", "ar_blocked", "safe_area", "ios_check", "account", "hand", "rail_cue", "sound", "adjust", "music", "rematch", "lang", "ballsets", "loading", "notices", "scenes", "breakpos", "wheelzone", "ar_scene", "cues", "tables", "icons", "rewards", "online", "standin", "world", "options", "share", "update", "tutorial", "tut_lang", "pausemenu", "chest", "cueballs", "drawer", "pockets", "cushions", "feed", "freelook", "lang_feed", "lang_ads", "packages", "perf", "store", "breakview", "pkbake", "startaim", "placeturn", "pkcorner", "adsample", "loadvideo", "lang_name", "inplace", "leave", "lang_leave", "readyup", "lang_signin", "autosign", "assets", "combos", "analytics", "lang_consent", "menu_after", "spectate", "lang_gear", "cuepicks", "pvp", "table_resize"]
+	var steps := ["menu", "vs_ai", "pass_play", "controls", "settings", "help", "practice", "top", "aim", "pro_dial", "orbit_ring", "trackpad", "crank", "ghost_target", "thumbstick", "jump", "world_ar", "match_vs", "debug", "results", "ar", "input", "ar_blocked", "safe_area", "ios_check", "account", "hand", "rail_cue", "sound", "adjust", "music", "rematch", "lang", "ballsets", "loading", "notices", "scenes", "breakpos", "wheelzone", "ar_scene", "cues", "tables", "icons", "rewards", "online", "standin", "world", "options", "share", "update", "tutorial", "tut_lang", "pausemenu", "chest", "cueballs", "drawer", "pockets", "cushions", "feed", "freelook", "lang_feed", "lang_ads", "packages", "perf", "store", "breakview", "pkbake", "startaim", "placeturn", "pkcorner", "adsample", "loadvideo", "lang_name", "inplace", "leave", "lang_leave", "readyup", "lang_signin", "autosign", "assets", "combos", "analytics", "lang_consent", "menu_after", "spectate", "lang_gear", "cuepicks", "pvp", "table_resize", "iconsets", "iconbreak"]
 	for s in steps:
 		if only != "" and not (s in only.split(",")):
 			continue
-		if only == "" and s in ["perf", "ios_check", "store", "breakview", "pkbake", "signin_device", "assets", "combos", "cuepicks", "pvp"]:
+		if only == "" and s in ["perf", "ios_check", "store", "breakview", "pkbake", "signin_device", "assets", "combos", "cuepicks", "pvp", "iconsets", "iconbreak"]:
 			continue     # (measuring only: --only=perf; ios_check runs on an iPhone / the iOS simulator; signin_device on a phone)
 		Game.world_ready = "studio" if s != "world" else ""   # (v1.1.15: the world is chosen; the "world" step tests choosing it)
 		# (the steps about placing the cue ball see Play in place's placing start for themselves)
@@ -8537,6 +8727,10 @@ func _tour_step(dir: String, s: String) -> void:
 			for k in keep_g.keys():
 				Game.set_s(k, keep_g[k])
 			print("CUEPICKS done")
+		"iconbreak":
+			await _icon_breaks(dir)
+		"iconsets":
+			await _icon_sets(dir)
 		"pvp":
 			# 1 Dec 2026 (Randy: "give me 10 new in game pvp like screenshots, 5 with aiming, 5 while the opponents aiming.
 			# and each with the new 9 table / cue sets. same scenes at the cue demos"): an online-looking match (the stand-in

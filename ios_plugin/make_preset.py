@@ -9,6 +9,8 @@
   signed with the team's own profile (Xcode / App Store); an unsigned build re-signed by Sideloadly may lack it,
   and then the game uses Apple's sign-in page in the sign-in sheet instead (needs the Services ID on the server)
 * Game Center (com.apple.developer.game-center, 26 Nov 2026): the automatic sign-in; needs the app in App Store Connect
+* adverts (8 Dec 2026): GADApplicationIdentifier (AdMob, from src/autoload/ads.gd), Google's SKAdNetworkItems and the
+  tracking question's text (NSUserTrackingUsageDescription; other languages: --tracking-strings <exported project dir>)
 
 Run it after a version bump; ios_plugin/ci.sh runs it before every iPhone export too.
 Usage: python3 ios_plugin/make_preset.py
@@ -35,6 +37,63 @@ FIREBASE_PLIST = "".join("<key>%s</key><false/>" % k for k in (
     "FIREBASE_ANALYTICS_COLLECTION_ENABLED", "FirebaseCrashlyticsCollectionEnabled",
     "GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_PERSONALIZATION_SIGNALS", "GOOGLE_ANALYTICS_IDFV_COLLECTION_ENABLED",
     "GOOGLE_ANALYTICS_REGISTRATION_WITH_AD_NETWORK_ENABLED", "FirebaseAutomaticScreenReportingEnabled"))
+
+
+# 8 Dec 2026: adverts (AdMob). The app id from src/autoload/ads.gd (ADMOB["iOS"]["app"]; Google's test app id while it
+# is empty), Google's list of SKAdNetwork ids (developers.google.com/admob/ios/ios14, 8 Dec 2026: Google + the
+# third-party buyers it lists), and the text of Apple's tracking question (App Tracking Transparency), English here and
+# every other language in <lang>.lproj/InfoPlist.strings (tracking_strings(), run by ci.sh after the export).
+TRACKING = "This lets the game show you ads that suit you better. The game works the same whichever you choose."
+SKADNETWORK = """cstr6suwn9 4fzdc2evr5 2fnua5tdw4 ydx93a7ass p78axxw29g v72qych5uu ludvb6z3bs cp8zw746q7 3sh42y64q3 c6k4g5qg8m
+s39g8k73mm wg4vff78zm 3qy4746246 f38h382jlk hs6bdukanm mlmmfzh3r3 v4nxqhlyqp wzmmz9fp6w su67r6k2v3 yclnxrl5pm
+t38b2kh725 7ug5zh24hu gta9lk7p23 vutu7akeur y5ghdn5j9k v9wttpbfk9 n38lu8286q 47vhws6wlr kbd757ywx3 9t245vhmpl
+a2p9lx4jpn 22mmun2rn5 44jx6755aq k674qkevps 4468km3ulz 2u9pt9hc89 8s468mfl3y klf5c3l5u5 ppxm28t8ap kbmxgpxpgc
+uw77j35x4d 578prtvx9j 4dzt52r2t5 tl55sbb4fm c3frkrj4fj e5fvkxwrpn 8c4e2ghe7u 3rd42ekr43 97r2b46745 3qcr597p9d""".split()
+
+
+def admob_app_id():
+    gd = open(os.path.join(ROOT, "src/autoload/ads.gd"), encoding="utf-8").read()
+
+    def pick(block):
+        m = re.search(r'(?s)const %s := \{.*?"iOS": \{"app": "([^"]*)"' % block, gd)
+        return m.group(1) if m else ""
+    app = pick("ADMOB") or pick("ADMOB_TEST")
+    if not re.fullmatch(r"ca-app-pub-\d+~\d+", app):
+        raise SystemExit("no AdMob iOS app id in src/autoload/ads.gd")
+    return app
+
+
+def ads_plist():
+    sk = "".join("<dict><key>SKAdNetworkIdentifier</key><string>%s.skadnetwork</string></dict>" % i for i in SKADNETWORK)
+    return ("<key>GADApplicationIdentifier</key><string>%s</string>"
+            "<key>NSUserTrackingUsageDescription</key><string>%s</string>"
+            "<key>SKAdNetworkItems</key><array>%s</array>" % (admob_app_id(), TRACKING, sk))
+
+
+def tracking_strings(xcode_dir):
+    """Adds the tracking question's text to every <lang>.lproj/InfoPlist.strings of the exported Xcode project (Godot
+    writes those files for the camera question's languages)."""
+    rows = list(csv.reader(open(os.path.join(ROOT, "assets/i18n/strings.csv"), encoding="utf-8", newline="")))
+    langs = rows[0][1:]
+    row = dict(zip(langs, next(r for r in rows if r[0] == TRACKING)[1:]))
+    n = 0
+    for root, _dirs, files in os.walk(xcode_dir):
+        if not root.endswith(".lproj") or "InfoPlist.strings" not in files:
+            continue
+        lang = os.path.basename(root)[:-len(".lproj")]
+        text = row.get(lang) or row.get(lang.replace("-", "_")) or row.get(lang.split("-")[0].split("_")[0])
+        if not text:
+            continue
+        path = os.path.join(root, "InfoPlist.strings")
+        raw = open(path, "rb").read()
+        enc = "utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8"
+        body = raw.decode(enc)
+        if "NSUserTrackingUsageDescription" in body:
+            continue
+        body = body.rstrip("\n") + '\n"NSUserTrackingUsageDescription" = "%s";\n' % esc(text)
+        open(path, "wb").write(body.encode(enc))
+        n += 1
+    print("tracking question text added to %d InfoPlist.strings files" % n)
 
 
 def main():
@@ -97,7 +156,7 @@ application/bundle_identifier="com.emeraldvortexgames.emeraldbreak"
 application/signature=""
 application/short_version="{version}"
 application/version="{code}"
-application/additional_plist_content="{FIREBASE_PLIST}"
+application/additional_plist_content="{esc(FIREBASE_PLIST + ads_plist())}"
 application/icon_interpolation=4
 icons/icon_1024x1024="res://assets/app_icon/icon_1024.png"
 icons/app_store_1024x1024="res://assets/app_icon/icon_1024.png"
@@ -132,4 +191,8 @@ privacy/tracking_domains=PackedStringArray()
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    if len(sys.argv) > 2 and sys.argv[1] == "--tracking-strings":
+        tracking_strings(sys.argv[2])
+    else:
+        main()

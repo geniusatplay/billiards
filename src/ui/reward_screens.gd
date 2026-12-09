@@ -289,9 +289,9 @@ class PackageScreen extends MenuScreens.Screen:
 			_all_btn.text = L.t("Open all (%d)") % ready
 		else:
 			_wait.text = L.t("Unlocks by itself in %s") % XP.clock(left)
-			if Ads.active() and not _ad_btn.visible:
+			if Ads.offer("package") and not _ad_btn.visible:
 				Analytics.log_event("rewarded_offered", {"placement": "package"})
-			_ad_btn.visible = Ads.active()
+			_ad_btn.visible = Ads.offer("package")
 
 	func _open(all: bool, by_ad: bool) -> void:
 		if _busy or Game.packages().is_empty():
@@ -423,6 +423,7 @@ class ChestScreen extends MenuScreens.Screen:
 		var ready := Game.chest_ready() or gifts > 0
 		_sub.text = L.t("Half a level of XP: +%d XP at level %d") % [Game.chest_xp(), Game.level()] if not top else L.t("You are at the top level.")
 		_open_btn.visible = ready and not top
+		var was_offered := _ad_btn.visible
 		_ad_btn.visible = false
 		if top:
 			_status.text = ""
@@ -439,11 +440,11 @@ class ChestScreen extends MenuScreens.Screen:
 		else:
 			_status.text = L.t("Ready in %s") % XP.clock(Game.chest_left())
 			_status.remove_theme_color_override("font_color")
-			if Ads.active() and Game.can_cut_chest():
+			if Ads.offer("xp_chest") and Game.can_cut_chest():
 				# the reward is named on the button itself (AdMob: clear disclosure before the advert)
 				var after := maxi(0, int(Game.progress.get("chest_from", 0)) + XP.CHEST_WAIT_AD - Game.now())
 				_ad_btn.text = L.t("Watch an ad to open it now") if after == 0 else L.t("Open 4 Hours Faster With Ad")
-				if not _ad_btn.visible:
+				if not was_offered:
 					Analytics.log_event("rewarded_offered", {"placement": "xp_chest"})
 				_ad_btn.visible = true
 		_note.text = L.t("A new XP chest every 6 hours, or every 2 hours with an ad.") if Ads.active() else L.t("A new XP chest every 6 hours.")

@@ -23,6 +23,7 @@ GODOT_DIR="${GODOT_DIR:-$HOME/godot}"
 GODOT_BIN="$GODOT_DIR/Godot.app/Contents/MacOS/Godot"
 MIN_IOS="15.0"
 FIREBASE_IOS="${FIREBASE_IOS:-~> 11.15}"     # (the iOS SDK of mid-2025, the same generation as Android's BoM 33.16.0)
+GMA_IOS="${GMA_IOS:-~> 13.13}"               # 8 Dec 2026: Google Mobile Ads SDK (AdMob), the newest; brings Google's UMP
 VERSION="$(sed -n 's/^config\/version="\(.*\)"$/\1/p' "$ROOT/project.godot")"
 
 say() { echo ""; echo "=== $*"; }
@@ -95,29 +96,36 @@ step_export() {
 	test -d build/ios/EmeraldBreak.xcodeproj
 	echo "linked static libraries:"
 	grep -o 'lib[a-z_-]*\.ios\.[a-z_]*\.xcframework' build/ios/EmeraldBreak.xcodeproj/project.pbxproj | sort -u
+	# 8 Dec 2026: the tracking question (adverts) in every language the camera question has
+	python3 ios_plugin/make_preset.py --tracking-strings build/ios
 	step_firebase
 }
 
-# Firebase Analytics + Crashlytics (27 Nov 2026): CocoaPods links the SDK into the exported project; the plugin reaches it
-# by name (emerald_ar.mm). Without firebase/GoogleService-Info.plist the app is built as before, without Firebase.
+# Firebase Analytics + Crashlytics (27 Nov 2026) and, since 8 Dec 2026, the Google Mobile Ads SDK (AdMob, with Google's
+# User Messaging Platform): CocoaPods links them into the exported project; the plugin reaches them by name
+# (emerald_ar.mm). Without firebase/GoogleService-Info.plist the app is built without Firebase (adverts still in).
 step_firebase() {
 	cd "$ROOT/build/ios"
 	local plist="$ROOT/firebase/GoogleService-Info.plist"
-	if [ ! -f "$plist" ]; then
+	local fb_pods=""
+	if [ -f "$plist" ]; then
+		cp "$plist" GoogleService-Info.plist
+		fb_pods="  pod 'FirebaseAnalytics', '$FIREBASE_IOS'
+  pod 'FirebaseCrashlytics', '$FIREBASE_IOS'"
+		say "adding Firebase Analytics + Crashlytics ($FIREBASE_IOS) and the Google Mobile Ads SDK ($GMA_IOS) with CocoaPods"
+	else
 		echo "no firebase/GoogleService-Info.plist: the app is built without Firebase"
-		return 0
+		say "adding the Google Mobile Ads SDK ($GMA_IOS) with CocoaPods"
 	fi
-	say "adding Firebase Analytics + Crashlytics ($FIREBASE_IOS) with CocoaPods"
 	command -v pod >/dev/null || sudo gem install cocoapods
-	cp "$plist" GoogleService-Info.plist
 	cat > Podfile <<PODS
 platform :ios, '$MIN_IOS'
 install! 'cocoapods', :warn_for_unused_master_specs_repo => false
 target 'EmeraldBreak' do
-  # (static frameworks: Firebase's Swift parts need module maps; nothing to embed, all of it linked into the app)
+  # (static frameworks: the Swift parts need module maps; nothing to embed, all of it linked into the app)
   use_frameworks! :linkage => :static
-  pod 'FirebaseAnalytics', '$FIREBASE_IOS'
-  pod 'FirebaseCrashlytics', '$FIREBASE_IOS'
+$fb_pods
+  pod 'Google-Mobile-Ads-SDK', '$GMA_IOS'
 end
 post_install do |installer|
   installer.pods_project.targets.each do |t|
@@ -127,10 +135,13 @@ post_install do |installer|
   end
 end
 PODS
-	ruby "$ROOT/ios_plugin/firebase_xcode.rb" EmeraldBreak.xcodeproj EmeraldBreak GoogleService-Info.plist
+	if [ -f GoogleService-Info.plist ]; then
+		ruby "$ROOT/ios_plugin/firebase_xcode.rb" EmeraldBreak.xcodeproj EmeraldBreak GoogleService-Info.plist
+	fi
 	pod install --repo-update 2>&1 | tail -n 25
 	test -d EmeraldBreak.xcworkspace
-	grep -A3 "FirebaseAnalytics" Podfile.lock | head -n 4
+	grep -A3 "FirebaseAnalytics" Podfile.lock | head -n 4 || true
+	grep -E "Google-Mobile-Ads-SDK|GoogleUserMessagingPlatform" Podfile.lock | head -n 4
 }
 
 # The project or (with Firebase) the workspace CocoaPods made, for xcodebuild.
@@ -175,6 +186,15 @@ step_ipa() {
 		[ "$fbn" -ge 2 ] || { echo "Firebase is not linked into the app"; exit 1; }
 		echo "Firebase: linked, GoogleService-Info.plist bundled, collection off until the player's choice:"
 		plutil -extract FIREBASE_ANALYTICS_COLLECTION_ENABLED raw "$app/Info.plist" || true
+		# 8 Dec 2026: AdMob - the classes the plugin finds by name must be in the app under those names
+		local gn
+		gn=$(strings -a "$app/EmeraldBreak" | grep -cxE "GADMobileAds|GADInterstitialAd|GADRewardedAd|GADRequest|UMPConsentInformation|UMPConsentForm|UMPRequestParameters" || true)
+		echo "AdMob / UMP class names in the app: $gn of 7"
+		[ "$gn" -ge 7 ] || { echo "the Google Mobile Ads SDK is not linked under the names emerald_ar.mm uses"; exit 1; }
+		plutil -extract GADApplicationIdentifier raw "$app/Info.plist"
+		plutil -extract NSUserTrackingUsageDescription raw "$app/Info.plist"
+		echo "SKAdNetwork ids: $(plutil -extract SKAdNetworkItems raw "$app/Info.plist" 2>/dev/null || echo 0)"
+		otool -L "$app/EmeraldBreak" | grep -E "AppTrackingTransparency" || { echo "AppTrackingTransparency is not linked"; exit 1; }
 	fi
 	plutil -extract NSCameraUsageDescription raw "$app/Info.plist"
 	plutil -extract CFBundleShortVersionString raw "$app/Info.plist"

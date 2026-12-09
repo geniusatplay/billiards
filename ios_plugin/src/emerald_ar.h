@@ -46,6 +46,15 @@ public:
 	void analyticsSetEnabled(bool p_on);
 	void analyticsLog(const String &p_name, const String &p_json);
 	void crashlyticsLog(const String &p_text);
+	// 8 Dec 2026: Google AdMob (Google Mobile Ads SDK + User Messaging Platform, linked by ci.sh's CocoaPods step; reached
+	// by name), after Apple's tracking question (App Tracking Transparency)
+	bool adsAvailable();
+	bool adsInit(const String &p_test_devices, const String &p_max_rating);
+	bool adsLoad(const String &p_moment, const String &p_unit, bool p_rewarded);
+	bool adsShow(const String &p_moment);
+	String adsState();
+	bool adsPrivacyOptionsRequired();
+	void adsShowPrivacyOptions();
 	String getLastError();
 	String getInfo();
 	bool start(int p_w, int p_h);
