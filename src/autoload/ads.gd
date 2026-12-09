@@ -81,9 +81,12 @@ func _ready() -> void:
 	# The Mobile Ads SDK starts once the player is on the main menu (after the first-launch question and the
 	# tutorial): the consent form (where the law asks for one) and the iPhone's tracking question come up there, never
 	# in the middle of the tutorial or a match, and nothing loads while the game boots.
+	# (on the menu for two checks in a row, so not in the moment before the tutorial starts by itself)
 	await get_tree().create_timer(3.0).timeout
-	while not _can_start():
+	var calm := 0
+	while calm < 2:
 		await get_tree().create_timer(2.0).timeout
+		calm = calm + 1 if _can_start() else 0
 	if not Engine.has_singleton("EmeraldAR"):
 		print("[ads] no EmeraldAR plugin: no adverts")
 		return
@@ -104,6 +107,8 @@ func _can_start() -> bool:
 		return false
 	var m := get_tree().current_scene
 	if m == null or m.get("game") != null:
+		return false
+	if m.has_method("tutorial_due") and m.call("tutorial_due"):
 		return false
 	var st = m.get("_stack")
 	return st is Array and not (st as Array).is_empty() and str((st as Array).back()) == "menu"
