@@ -307,9 +307,12 @@ step_testflight() {
 	local kcpass p12pass
 	kcpass="$(openssl rand -hex 16)"
 	p12pass="$(openssl rand -hex 16)"
+	# (the EXIT trap runs after this function has returned, when its locals are gone: global copies)
+	TF_KC="$kc"
+	TF_WORK="$work"
 	cleanup_tf() {
-		security delete-keychain "$kc" 2>/dev/null || true
-		rm -rf "$work" ~/.appstoreconnect/private_keys
+		security delete-keychain "${TF_KC:-}" 2>/dev/null || true
+		rm -rf "${TF_WORK:-/nonexistent}" ~/.appstoreconnect/private_keys
 	}
 	trap cleanup_tf EXIT
 	mkdir -p ~/.appstoreconnect/private_keys
