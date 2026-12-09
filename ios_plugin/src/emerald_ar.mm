@@ -1021,6 +1021,7 @@ void EmeraldAR::crashlyticsLog(const String &p_text) {
 @property(nonatomic) BOOL earned;
 @property(nonatomic) BOOL started;
 @property(nonatomic) BOOL sdkStarting;
+@property(nonatomic) BOOL askRegion;
 @property(nonatomic, strong) NSMutableDictionary *loads;
 @property(nonatomic, strong) NSMutableDictionary *ads;
 @property(nonatomic, strong) NSArray *tests;
@@ -1111,8 +1112,13 @@ static NSString *ear_ns(const godot::String &p_s) {
 		dispatch_async(dispatch_get_main_queue(), ^{
 			if (err) {
 				NSLog(@"[EmeraldAR] ads: consent info: %@", err);
-				self.consent = @"update failed";
+				self.consent = [NSString stringWithFormat:@"update failed %ld", (long)err.code];
 				go();       // an answer from an earlier session
+				if (!went && !self.askRegion) {
+					// a region where no consent is needed: a failed check (no form set up, no network) doesn't stop it
+					went = YES;
+					next();
+				}
 				if (!went) {
 					self.phase = @"error:consent";
 				}
@@ -1287,7 +1293,7 @@ bool EmeraldAR::adsAvailable() {
 	return [EARAds available];
 }
 
-bool EmeraldAR::adsInit(const String &p_test_devices, const String &p_max_rating) {
+bool EmeraldAR::adsInit(const String &p_test_devices, const String &p_max_rating, bool p_ask_region) {
 	if (![EARAds available]) {
 		return false;
 	}
@@ -1298,6 +1304,7 @@ bool EmeraldAR::adsInit(const String &p_test_devices, const String &p_max_rating
 			[tests addObject:x];
 		}
 	}
+	ear_ads().askRegion = p_ask_region;
 	return [ear_ads() startTests:tests rating:ear_ns(p_max_rating)];
 }
 
@@ -1386,7 +1393,7 @@ void EmeraldAR::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("analyticsLog", "name", "json"), &EmeraldAR::analyticsLog);
 	ClassDB::bind_method(D_METHOD("crashlyticsLog", "text"), &EmeraldAR::crashlyticsLog);
 	ClassDB::bind_method(D_METHOD("adsAvailable"), &EmeraldAR::adsAvailable);
-	ClassDB::bind_method(D_METHOD("adsInit", "test_devices", "max_rating"), &EmeraldAR::adsInit);
+	ClassDB::bind_method(D_METHOD("adsInit", "test_devices", "max_rating", "ask_region"), &EmeraldAR::adsInit);
 	ClassDB::bind_method(D_METHOD("adsLoad", "moment", "unit", "rewarded"), &EmeraldAR::adsLoad);
 	ClassDB::bind_method(D_METHOD("adsShow", "moment"), &EmeraldAR::adsShow);
 	ClassDB::bind_method(D_METHOD("adsState"), &EmeraldAR::adsState);

@@ -13,7 +13,7 @@ extends Node
 ##
 ## The real adverts come from Google AdMob through the EmeraldAR plugin (Android: AdsBridge.java with the Google Mobile
 ## Ads SDK + User Messaging Platform; iPhone: emerald_ar.mm with the same SDKs from CocoaPods, after Apple's tracking
-## question). The plugin's calls: adsAvailable(), adsInit(test_devices, max_rating), adsLoad(moment, unit, rewarded),
+## question). The plugin's calls: adsAvailable(), adsInit(test_devices, max_rating, ask_region), adsLoad(moment, unit, rewarded),
 ## adsShow(moment), adsState() (JSON: init, one load state per moment, the advert on screen).
 ## Where there is no plugin or no SDK (desktop, the editor, an older build) nothing is shown and the rewarded offers
 ## stay hidden. With "Show advert stand-ins" on (developer tools) a stand-in screen appears at each moment instead.
@@ -94,7 +94,8 @@ func _ready() -> void:
 		print("[ads] no Mobile Ads SDK in this build: no adverts")
 		return
 	print("[ads] starting AdMob (%s ids, max rating %s)" % ["TEST" if test_ids() else "real", MAX_RATING])
-	_plugin.call("adsInit", ",".join(TEST_DEVICES), MAX_RATING)
+	# (where the law asks for consent and Google's check fails, no adverts; elsewhere a failed check doesn't stop them)
+	_plugin.call("adsInit", ",".join(TEST_DEVICES), MAX_RATING, Analytics.consent_region())
 	set_process(true)
 
 
