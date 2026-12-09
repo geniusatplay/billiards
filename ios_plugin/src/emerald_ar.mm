@@ -1006,6 +1006,8 @@ void EmeraldAR::crashlyticsLog(const String &p_text) {
 	}
 }
 
+} // namespace godot (the Objective-C part of the adverts must be at global scope)
+
 // ---- 8 Dec 2026: Google AdMob for the game's three advert moments (src/autoload/ads.gd). The Google Mobile Ads SDK and
 // Google's User Messaging Platform are linked into the app by ios_plugin/ci.sh (CocoaPods); this library finds them by
 // name (NSClassFromString + objc_msgSend), like Firebase, so it builds without their headers and an app without them
@@ -1288,6 +1290,8 @@ static EARAds *ear_ads() {
 	}
 	return a;
 }
+
+namespace godot {
 
 bool EmeraldAR::adsAvailable() {
 	return [EARAds available];

@@ -193,6 +193,11 @@ func _process(delta: float) -> void:
 	_poll = 0.1 if not _show.is_empty() else 0.5
 	var j = JSON.parse_string(str(_plugin.call("adsState")))
 	if j is Dictionary:
+		# (the phone's log says when an advert loads or fails, and how the SDK start went)
+		for k in ["init"] + MOMENTS:
+			var v := str(j.get(k, ""))
+			if v != "" and v != "loading" and v != str(_st.get(k, "")):
+				print("[ads] %s: %s" % [k, v])
 		_st = j
 	if str(_st.get("init", "")) == "ready":
 		for m in MOMENTS:
