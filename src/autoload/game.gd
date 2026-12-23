@@ -13,7 +13,7 @@ const TITLE := "Emerald Online 8 Ball Pool AR"
 const APP_NAME := "Emerald 8 Ball Pool"             # the name under the icon (project.godot config/name)
 const TITLE_LINES := ["EMERALD ONLINE", "8 BALL POOL AR"]   # the title on two lines: the menu and the loading screen
 const STUDIO := "Emerald Vortex Games"
-const VERSION := "1.1.15"
+const VERSION := "1.1.16"
 const ALT_TITLES := ["Pocket Horizon", "Felt Realm", "Gemshot Billiards", "Cue Vortex"]
 const SAVE_PATH := "user://emerald_break_save.json"
 

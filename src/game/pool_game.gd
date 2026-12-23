@@ -84,6 +84,11 @@ var undo_sim: PoolSim = null
 var potted_this_shot: Array = []
 var jumped_this_shot: Array = []   # ball numbers that left the table this shot
 var shots_total := 0
+# Local-only evidence. The token never goes into a save, shot packet or Firebase payload.
+var rack_token: RefCounted
+var _local_stroke := false
+
+
 ## (27 Nov 2026, analytics) balls potted and fouls per seat this match, and why it ended ("eight_ball", "opponent_left",
 ## "connection_lost", "timeout")
 var stat_pots := [0, 0]
@@ -185,6 +190,7 @@ func setup(p_stage: Stage, p_layer: Control, cfg: Dictionary) -> void:
 	clocks = [bank, bank]
 	current = 1 if fill_in.get("they_break", false) else 0
 	shots_total = 0
+	_new_rack_token()
 	_rack_shots0 = 0
 	_rack_t0 = Time.get_ticks_msec() / 1000.0
 	stage.rebuild_table()
@@ -856,10 +862,23 @@ func warm_draw(frames := 2, extra: Array = []) -> void:
 
 
 # ================================================================== shooting
+func _new_rack_token() -> void:
+	rack_token = RefCounted.new()
+	_local_stroke = false
+
+
+func _record_input(before: int, was_local: bool) -> void:
+	if was_local and shots_total == before + 1 and not tutorial and not warmup:
+		_local_stroke = true
+
+
 func _on_shot_requested() -> void:
 	if state != State.AIM:
 		return
+	var before := shots_total
+	var local := is_human_turn()
 	fire(control.yaw, control.power, control.offset, control.elevation)
+	_record_input(before, local)
 
 
 func fire(yaw: float, power: float, offset: Vector2, elev: float) -> void:
@@ -968,7 +987,8 @@ func _resolve_practice() -> void:
 		Sfx.play("win", 0.7)
 		Game.vibrate(40)
 		_set_state(State.OVER)
-		rack_cleared.emit({"shots": shots_total - _rack_shots0, "seconds": int(Time.get_ticks_msec() / 1000.0 - _rack_t0)})
+		rack_cleared.emit({"rack": rack_token, "rack_cleared": true, "local_stroke": _local_stroke,
+			"shots": shots_total - _rack_shots0, "seconds": int(Time.get_ticks_msec() / 1000.0 - _rack_t0)})
 		return
 	if not potted_this_shot.is_empty() and sim.st[cue_index()] != PoolSim.ST_POCKETED:
 		message.emit(["Nice!", "Clean!", "Great shot!", "Smooth!"][randi() % 4], "good")
@@ -992,6 +1012,8 @@ func _resolve_versus() -> void:
 	var was_open := rules.open_table()
 	_respot_jumped(false)   # object balls go back before the rules count what's left
 	var r := rules.evaluate(sim, first_num, nums, sim.cushion_after_contact, jumped_this_shot)
+	# Never infer a qualifying result from _finish's display reason or a remote winner alone.
+	var rules_end: bool = r["game_over"] and rules.winner in [0, 1]
 	if xp_track and plays_here(shooter):
 		# XP is counted for the player on this phone only
 		xp_track.shot(int(r.get("xp_balls", 0)), bool(r.get("xp_eight", false)))
@@ -1008,6 +1030,12 @@ func _resolve_versus() -> void:
 		if int(auth.get("sum", _rest_sum)) != _rest_sum:
 			net_drift += 1      # (a count for the tests and the log; the report below puts it right)
 			print("[net] shot %d of the other player ended differently here; using their result" % int(auth.get("n", 0)))
+		var report: Variant = auth.get("rules")
+		if not (report is Dictionary) or not _valid_winner(report.get("winner"), true):
+			_void_bad_result()
+			return
+		rules_end = rules_end and report.winner == rules.winner and typeof(auth.get("n")) == TYPE_INT \
+			and auth.n == shots_total
 		NetMatch.apply_result(auth, sim, rules, clocks)
 		r["game_over"] = rules.winner >= 0
 		r["foul"] = bool(auth.get("foul", r["foul"]))
@@ -1018,7 +1046,7 @@ func _resolve_versus() -> void:
 	if r["foul"]:
 		stat_fouls[shooter] += 1
 	if r["game_over"]:
-		_finish(rules.winner, rules.win_reason)
+		_finish(rules.winner, rules.win_reason, false, rules_end)
 		return
 	if was_open and not rules.open_table():
 		groups_set.emit()
@@ -1033,15 +1061,28 @@ func _resolve_versus() -> void:
 	_start_turn()
 
 
+# The wire format uses integers. A continuing shot report carries -1 for no winner.
+static func _valid_winner(value: Variant, allow_unfinished := false) -> bool:
+	return typeof(value) == TYPE_INT and (value in [0, 1] or (allow_unfinished and value == -1))
+
+
+func _void_bad_result() -> void:
+	_set_state(State.OVER)
+	Analytics.discard_match()
+	match_void.emit()
+
+
 ## `forfeit`: the other player left - this player wins and is paid as if they had cleared the rest of the rack.
-func _finish(winner: int, reason: String, forfeit := false) -> void:
+func _finish(winner: int, reason: String, forfeit := false, rules_end := false) -> void:
 	_set_state(State.OVER)
 	var human_won := not vs_ai or winner == 0
 	if vs_ai and fill_in.is_empty():
 		Game.record_ai_game(ai_level, winner == 0)
 	Sfx.play("win" if human_won else "lose", 0.9)
 	Game.vibrate(60)
-	var info := {"mode": "versus", "winner": winner, "winner_name": player_names[winner],
+	var seat_ok := not online or (net != null and net.seat_confirmed and net.seat == net_seat)
+	var info := {"rack": rack_token, "local_stroke": _local_stroke, "rules_end": rules_end and seat_ok and not forfeit,
+		"mode": "versus", "winner": winner, "winner_name": player_names[winner],
 		"reason": reason, "shots": shots_total, "vs_ai": vs_ai and fill_in.is_empty(), "ai_level": ai_level, "online": looks_online(), "seat": local_seat(),
 		"opp_name": player_names[1 - local_seat()],
 		"pots": stat_pots[local_seat()], "opp_pots": stat_pots[1 - local_seat()], "fouls": stat_fouls[local_seat()],
@@ -1194,6 +1235,7 @@ func undo() -> void:
 
 
 func reset_rack() -> void:
+	_new_rack_token()
 	_rack_shots0 = shots_total
 	_rack_t0 = Time.get_ticks_msec() / 1000.0
 	match_seed = randi()
@@ -1235,7 +1277,10 @@ func _net_tick(_delta: float) -> void:
 			"over":
 				# the match ended on the other phone: they left (we win), they saw this phone go quiet for too
 				# long (we lose), or a clock ran out. Who hosts makes no difference.
-				var w := int(d.get("winner", net_seat))
+				if not _valid_winner(d.get("winner")):
+					_void_bad_result()
+					return
+				var w := int(d.winner)
 				rules.winner = w
 				var why := str(d.get("why", ""))
 				var reason := "Your opponent left the match" if w == net_seat else "The connection was lost"
@@ -1287,6 +1332,9 @@ func _net_tick(_delta: float) -> void:
 				if not _await_result:
 					return      # our replay of that shot is still running
 				_await_result = false
+				if d.is_empty():
+					_void_bad_result()
+					return
 				_remote_result = d
 				_net_q.pop_front()
 				_resolve_versus()

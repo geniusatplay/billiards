@@ -276,9 +276,8 @@ class MainMenu extends Screen:
 			pk.add_theme_stylebox_override(st, UIKit.box(UIKit.BTN_BLACK, 22, 3 if has else 2, rc, Vector4(0, 0, 0, 0)))
 		if has:
 			var view := PackageView.new(XP.rarity_of_level(int(q[0])), 150.0)
-			view.baked = true                # (the baked picture: never empty after a match in AR, 30 Nov 2026)
+			view.compact = true
 			view.position = Vector2(6, 10)
-			view.set_live(pk_ready)          # still unlocking: the crate keeps still, like the XP chest
 			pk.add_child(view)
 		var pcol := UIKit.vbox(2)
 		pcol.position = Vector2(160, 0)
@@ -362,9 +361,8 @@ class MainMenu extends Screen:
 			b.add_theme_stylebox_override(st, UIKit.box(UIKit.BTN_BLACK, 22, 3 if ready else 2,
 				PackageView.XP_GOLD if ready else Color(1, 1, 1, 0.14), Vector4(0, 0, 0, 0)))
 		var view := PackageView.xp_chest(150.0)
-		view.baked = true                # (the baked picture: never empty after a match in AR, 30 Nov 2026)
+		view.compact = true
 		view.position = Vector2(6, 10)
-		view.set_live(ready)          # it sways when it can be opened, and keeps still while it waits
 		b.add_child(view)
 		var col := UIKit.vbox(2)
 		col.position = Vector2(160, 0)
@@ -838,6 +836,9 @@ class OnlineScreen extends Screen:
 				return _failed(r)
 			if r.has("match"):
 				var m := NetMatch.from_reply(r)
+				if not m.seat_confirmed:
+					m.free()
+					return _failed({"error": "invalid seat"})
 				Net.add_child(m)
 				Analytics.matchmaking_result("matched", "human")
 				_begin_ready(m, {})

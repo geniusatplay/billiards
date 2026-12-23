@@ -734,7 +734,6 @@ func _complete() -> void:
 	t.add_theme_color_override("font_color", UIKit.EMERALD)
 	v.add_child(t)
 	var chest := PackageView.xp_chest(300.0)
-	chest.set_live(true)
 	var cc := CenterContainer.new()
 	cc.custom_minimum_size = Vector2(0, 260)
 	cc.add_child(chest)
@@ -746,6 +745,7 @@ func _complete() -> void:
 	var row := UIKit.hbox(18)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	var open := UIKit.button("Open chest", "PrimaryButton", "gift", 380)
+	RewardScreens.pin_open_button(open)
 	open.name = "TutorialOpenChest"
 	open.visible = not Game.gift_chests().is_empty()
 	# (Randy, 18 Nov: bright green like the main theme, not small and blue)

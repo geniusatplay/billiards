@@ -22,7 +22,7 @@ import re
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRESETS = os.path.join(ROOT, "export_presets.cfg")
 CAMERA = "Emerald 8 Ball Pool uses the camera to put the pool table in your room (AR)."
-EXCLUDE = ("tests/*, tools/*, docs/*, assets/models/previews/*, assets/models/source/*, .sync/*, ios_plugin/*, "
+EXCLUDE = ("tests/*, tools/*, docs/*, assets/models/packages/*, assets/models/previews/*, assets/models/source/*, .sync/*, ios_plugin/*, "
            "android_plugin/*, third_party/*, server/*, build/*")
 
 

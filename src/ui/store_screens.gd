@@ -91,8 +91,8 @@ class SharePopup extends Control:
 		top.add_child(x)
 		v.add_child(top)
 		var chest := PackageView.xp_chest(220.0)
+		chest.compact = true
 		chest.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		chest.set_live(Game.share_chest_waiting())
 		var cc := CenterContainer.new()
 		cc.custom_minimum_size = Vector2(0, 170)
 		cc.add_child(chest)

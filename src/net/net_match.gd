@@ -13,6 +13,7 @@ extends Node
 
 var match_id := 0
 var seat := 0              # 0 breaks
+var seat_confirmed := false  # attribution only: the server supplied an actual seat before conversion
 var host := false          # this phone has the faster connection: it is the match's referee
 var opp_id := ""           # the other player's id (report / block)
 var match_seed := 0        # both phones rack the balls from this
@@ -36,7 +37,10 @@ var dropped := 0           # repeated events left out (tests, log)
 static func from_reply(r: Dictionary) -> NetMatch:
 	var m := NetMatch.new()
 	m.match_id = int(r.get("match", 0))
-	m.seat = int(r.get("seat", 0))
+	# JSON numbers can arrive as floats. Keep the game's fallback separate from analytics.
+	var raw: Variant = r.get("seat")
+	m.seat_confirmed = typeof(raw) in [TYPE_INT, TYPE_FLOAT] and (raw == 0 or raw == 1)
+	m.seat = int(raw) if m.seat_confirmed else 0
 	m.host = bool(r.get("host", false))
 	m.match_seed = int(r.get("seed", 1))
 	m.opp = r.get("opp", {})

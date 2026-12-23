@@ -192,6 +192,16 @@ class Reveal extends Control:
 		Sfx.play("win", 0.5)
 
 
+## The normal and disabled button styles have different padding. Preserve all
+## four margins during an opening so the centered stack cannot shift on a tap.
+static func pin_open_button(button: Button) -> void:
+	var normal := button.get_theme_stylebox("normal")
+	var disabled := button.get_theme_stylebox("disabled").duplicate() as StyleBox
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		disabled.set_content_margin(side, normal.get_margin(side))
+	button.add_theme_stylebox_override("disabled", disabled)
+
+
 ## ------------------------------------------------------------ the package page
 class PackageScreen extends MenuScreens.Screen:
 	var _stage: CenterContainer
@@ -228,6 +238,7 @@ class PackageScreen extends MenuScreens.Screen:
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		_open_btn = UIKit.button("Open package", "PrimaryButton", "gift", 360)
 		_open_btn.pressed.connect(func(): _open(false, false))
+		RewardScreens.pin_open_button(_open_btn)
 		row.add_child(_open_btn)
 		# the free way is to wait; an advert (the player's choice) opens a package that is still unlocking
 		_ad_btn = UIKit.button("Watch an ad to open it now", "PrimaryButton", "play", 480)
@@ -390,6 +401,7 @@ class ChestScreen extends MenuScreens.Screen:
 		_open_btn = UIKit.button("Open XP chest", "PrimaryButton", "gift", 380)
 		_open_btn.name = "OpenChest"
 		_open_btn.pressed.connect(_open)
+		RewardScreens.pin_open_button(_open_btn)
 		row.add_child(_open_btn)
 		_ad_btn = UIKit.button(" ", "PrimaryButton", "play", 520)
 		_ad_btn.name = "ChestAdButton"

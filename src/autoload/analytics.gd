@@ -19,6 +19,7 @@ extends Node
 ## Event names and parameters (docs/ANALYTICS.md has the full list and the reports to watch). Every event carries
 ## game = "pool". Parameter values are short strings or numbers; names are Firebase-legal (letters, digits, _).
 
+const Milestones = preload("res://src/autoload/match_milestones.gd")
 const GAME := "pool"
 ## Firebase limits: 40 characters for event and parameter names, 100 for string values, 25 parameters.
 const NAME_MAX := 40
@@ -54,13 +55,17 @@ func _ready() -> void:
 			await get_tree().create_timer(2.0 if k == 0 else 0.5).timeout
 			if _connect():
 				break
-		if _native and collecting():
-			for e in _pending:
-				_plugin.call("analyticsLog", e[0], e[1])
-		_pending.clear()
+		_finish_startup()
 		print("[analytics] Firebase %s, consent %s, collecting %s" % ["in this build" if _native else "not in this build",
 			str(Game.get_s("analytics_consent")), str(collecting())])
-		_apply()
+
+
+func _finish_startup() -> void:
+	_apply()  # set native consent before flushing any startup events
+	if _native and collecting():
+		for e in _pending:
+			_plugin.call("analyticsLog", e[0], e[1])
+	_pending.clear()
 
 
 ## Finds the plugin's Firebase side; true when it is there.
@@ -118,12 +123,16 @@ func collecting() -> bool:
 func set_consent(yes: bool) -> void:
 	Game.set_s("analytics_consent", "yes" if yes else "no")
 	_apply()
+	Game.flush()  # persist the choice before the app can be suspended
 	if yes:
 		log_event("analytics_consent", {"granted": 1})
 
 
 func _apply() -> void:
 	var on := collecting()
+	if not on:
+		_pending.clear()
+		discard_match()
 	if _native:
 		_plugin.call("analyticsSetEnabled", on)
 	if OS.get_name() in ["Android", "iOS"]:
@@ -193,8 +202,15 @@ func crash_note(text: String) -> void:
 # ------------------------------------------------------------------ the game's moments (called from the game)
 ## mode: "solo" (against the CPU), "online", "local" (pass and play), "practice"; opponent: "cpu", "human", "bot"
 ## (the online stand-in), "local", "none".
-func match_start(mode: String, ar: bool, opponent: String, extra := {}) -> void:
-	_match = {"t": Time.get_ticks_msec(), "mode": mode, "ar": ar, "opponent": opponent}
+func discard_match() -> void:
+	_match = {}
+
+
+func match_start(mode: String, ar: bool, opponent: String, extra := {}, rack: RefCounted = null) -> void:
+	discard_match()
+	if not collecting():
+		return
+	_match = {"t": Time.get_ticks_msec(), "mode": mode, "ar": ar, "opponent": opponent, "rack": rack}
 	var p := {"mode": mode, "ar": "on" if ar else "off", "opponent": opponent}
 	p.merge(extra)
 	log_event("match_start", p)
@@ -206,14 +222,19 @@ func match_seconds() -> int:
 
 
 ## result: "win", "loss", "draw" (pass and play: "p1_win" / "p2_win"), "abandoned"; stats: shots, fouls, balls_potted...
-func match_end(result: String, stats := {}) -> void:
-	if _match.is_empty():
+func match_end(result: String, stats := {}, finish := {}) -> void:
+	if _match.is_empty() or not collecting():
+		discard_match()
+		return
+	if _match.rack != null and result != "abandoned" and _match.rack != finish.get("rack"):
 		return
 	var p := {"mode": _match["mode"], "ar": "on" if _match["ar"] else "off", "opponent": _match["opponent"],
 		"result": result, "seconds": match_seconds()}
 	p.merge(stats)
+	var session := _match
+	discard_match()
 	log_event("match_end", p)
-	_match = {}
+	_milestone(session, result, finish)
 
 
 ## The player left a match before its end (score: their balls potted / the other side's).
@@ -294,3 +315,24 @@ func ar_placement(success: bool, placement := "") -> void:
 ## AR on or off, and why: "player_choice", "device_unsupported", "placement_failed", "camera_denied".
 func ar_mode_set(on: bool, reason: String) -> void:
 	log_event("ar_mode_set", {"ar": "on" if on else "off", "reason": reason})
+
+
+## A milestone is an attempt, never proof of delivery. Ignore QA builds, command-line
+## tours, tests, and invalidated or stale rack callbacks. Do not enqueue or retry a milestone.
+func _milestone(session: Dictionary, result: String, finish: Dictionary) -> void:
+	if not _native or not collecting() or test_region != "":
+		return
+	if not Milestones.allowed_build(OS.get_name(), OS.has_feature("store"), OS.is_debug_build(),
+			not OS.get_cmdline_user_args().is_empty() or OS.has_feature("adpreview") or OS.has_feature("unlockall")):
+		return
+	if not Milestones.eligible(session, result, finish):
+		return
+	var day := floori(Time.get_unix_time_from_system() / 86400.0)
+	var event := Milestones.claim("user://", session.mode == "practice", day)
+	if event != "":
+		_log_milestone(event, session, result)
+
+
+func _log_milestone(event: String, session: Dictionary, result: String) -> void:
+	log_event(event, {"mode": session.mode, "ar": "on" if session.ar else "off",
+		"opponent": session.opponent, "result": result})

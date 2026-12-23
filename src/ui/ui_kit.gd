@@ -42,6 +42,9 @@ const FALLBACK_FONTS := {
 }
 
 static var _fonts := {}
+# TextServer can still measure the old glyphs during the locale notification.
+# Hold the preceding font chain until the next switch, including Outfit ↔ Noto.
+static var _previous_fonts: Array[Font] = []
 static var _lang := "en"
 static var _theme: Theme = null
 
@@ -106,11 +109,15 @@ static func _base_font() -> Font:
 static func set_language(lang: String) -> void:
 	if lang == _lang:
 		return
+	var previous: Array[Font] = []
 	_lang = lang
 	for w in _fonts:
 		var fv := _fonts[w] as FontVariation
+		previous.append(fv.base_font)
+		previous.append_array(fv.fallbacks)
 		fv.base_font = _base_font()
 		fv.fallbacks = _fallbacks(w)
+	_previous_fonts = previous
 
 
 static func box(bg: Color, radius := 22, border := 0, border_col := LINE, pad := Vector4(24, 14, 24, 14), shadow := 0) -> StyleBoxFlat:

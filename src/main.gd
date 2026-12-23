@@ -509,7 +509,15 @@ func _log_match_start(cfg: Dictionary) -> void:
 	var extra := {"level": Game.level()}
 	if m[1] == "cpu":
 		extra["ai_level"] = game.ai_level
-	Analytics.match_start(m[0], stage.mode != Stage.Mode.STUDIO, m[1], extra)
+	Analytics.match_start(m[0], stage.mode != Stage.Mode.STUDIO, m[1], extra, _analytics_rack())
+
+
+func _analytics_rack() -> RefCounted:
+	if game == null or game.tutorial or game.warmup or _tour_dir != "" or Net.fake != null:
+		return null
+	if _last_cfg.get("online", false) and not game.online:
+		return null
+	return game.rack_token
 
 
 ## [mode, opponent] of the match being played, as analytics names them.
@@ -560,6 +568,7 @@ func hud_setup(cfg: Dictionary) -> void:
 
 
 func _end_match() -> void:
+	Analytics.discard_match()  # includes void online starts, restarts and tutorial transitions
 	stage.match_table = ""     # (the menu shows the player's own table again once it is rebuilt)
 	stage.set_match_scene({})  # (and the player's own scene)
 	if game:
@@ -624,7 +633,7 @@ func after_results(action: String) -> void:
 				_close_overlays()
 				if game:
 					game.reset_rack()
-					Analytics.match_start("practice", stage.mode != Stage.Mode.STUDIO, "none", {"level": Game.level()})
+					Analytics.match_start("practice", stage.mode != Stage.Mode.STUDIO, "none", {"level": Game.level()}, _analytics_rack())
 			"packages":
 				quit_to("menu")
 				go("packages")
@@ -642,10 +651,17 @@ func after_results(action: String) -> void:
 ## Online: the other player left the ready-up just as this phone started the match (no shot played): no match, no
 ## XP; back to Play Online, looking for another opponent (as when they leave during the ready-up).
 func _on_match_void() -> void:
+	var void_game := game
+	var invalid := game != null and game.shots_total > 0
 	(func():
+		if game != void_game:
+			return
 		quit_to("menu")
 		go("online")
 		if _screen is MenuScreens.OnlineScreen:
+			if invalid:
+				_screen.call("_failed", {"error": "invalid result"})
+				return
 			_screen.set("_note", "Your opponent left before the match. Looking for another opponent…")
 			_screen.call("_search")).call_deferred()
 
@@ -767,10 +783,12 @@ func pause_and_open(name: String) -> void:
 func _on_game_over(res: Dictionary) -> void:
 	_close_confirm()          # (the match is over: "Leave the match?" no longer applies)
 	var kind := match_kind()
-	var w := int(res.get("winner", 0))
-	var result := ("p1_win" if w == 0 else "p2_win") if kind[0] == "local" else ("win" if w == int(res.get("seat", 0)) else "loss")
+	var result := Analytics.Milestones.versus_result(kind[0], res)
+	if result.is_empty():
+		Analytics.discard_match()
+		return
 	Analytics.match_end(result, {"shots": int(res.get("shots", 0)), "balls_potted": int(res.get("pots", 0)),
-		"opp_potted": int(res.get("opp_pots", 0)), "fouls": int(res.get("fouls", 0)), "end": str(res.get("why", ""))})
+		"opp_potted": int(res.get("opp_pots", 0)), "fouls": int(res.get("fouls", 0)), "end": str(res.get("why", ""))}, res)
 	if kind[0] in ["solo", "local"]:
 		Analytics.log_event("rematch_offered", {"mode": kind[0]})
 	if res.has("xp"):
@@ -794,7 +812,7 @@ func _on_game_over(res: Dictionary) -> void:
 func _on_rack_cleared(info: Dictionary) -> void:
 	_ad_due = true
 	if game:
-		Analytics.match_end("cleared", {"shots": int(info.get("shots", game.shots_total)), "balls_potted": game.stat_pots[0]})
+		Analytics.match_end("cleared", {"shots": int(info.get("shots", game.shots_total)), "balls_potted": game.stat_pots[0]}, info)
 	await get_tree().create_timer(0.7).timeout
 	if game == null:
 		return
@@ -3066,11 +3084,11 @@ func _run_tour(dir: String) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			only = a.substr(7)
-	var steps := ["menu", "vs_ai", "pass_play", "controls", "settings", "help", "practice", "top", "aim", "pro_dial", "orbit_ring", "trackpad", "crank", "ghost_target", "thumbstick", "jump", "world_ar", "match_vs", "debug", "results", "ar", "input", "ar_blocked", "safe_area", "ios_check", "account", "hand", "rail_cue", "sound", "adjust", "music", "rematch", "lang", "ballsets", "loading", "notices", "scenes", "breakpos", "wheelzone", "ar_scene", "cues", "tables", "icons", "rewards", "online", "standin", "world", "options", "share", "update", "tutorial", "tut_lang", "pausemenu", "chest", "cueballs", "drawer", "pockets", "cushions", "feed", "freelook", "lang_feed", "lang_ads", "packages", "perf", "store", "breakview", "pkbake", "startaim", "placeturn", "pkcorner", "adsample", "loadvideo", "lang_name", "inplace", "leave", "lang_leave", "readyup", "lang_signin", "autosign", "assets", "combos", "analytics", "lang_consent", "menu_after", "spectate", "lang_gear", "cuepicks", "pvp", "table_resize", "iconsets", "iconbreak"]
+	var steps := ["menu", "vs_ai", "pass_play", "controls", "settings", "help", "practice", "top", "aim", "pro_dial", "orbit_ring", "trackpad", "crank", "ghost_target", "thumbstick", "jump", "world_ar", "match_vs", "debug", "results", "ar", "input", "ar_blocked", "safe_area", "ios_check", "account", "hand", "rail_cue", "sound", "adjust", "music", "rematch", "lang", "ballsets", "loading", "notices", "scenes", "breakpos", "wheelzone", "ar_scene", "cues", "tables", "icons", "rewards", "online", "standin", "world", "options", "share", "update", "tutorial", "tut_lang", "pausemenu", "chest", "cueballs", "drawer", "pockets", "cushions", "feed", "freelook", "lang_feed", "lang_ads", "packages", "perf", "store", "breakview", "startaim", "placeturn", "pkcorner", "adsample", "loadvideo", "lang_name", "inplace", "leave", "lang_leave", "readyup", "lang_signin", "autosign", "assets", "combos", "analytics", "lang_consent", "menu_after", "spectate", "lang_gear", "cuepicks", "pvp", "table_resize", "iconsets", "iconbreak"]
 	for s in steps:
 		if only != "" and not (s in only.split(",")):
 			continue
-		if only == "" and s in ["perf", "ios_check", "store", "breakview", "pkbake", "signin_device", "assets", "combos", "cuepicks", "pvp", "iconsets", "iconbreak"]:
+		if only == "" and s in ["perf", "ios_check", "store", "breakview", "signin_device", "assets", "combos", "cuepicks", "pvp", "iconsets", "iconbreak"]:
 			continue     # (measuring only: --only=perf; ios_check runs on an iPhone / the iOS simulator; signin_device on a phone)
 		Game.world_ready = "studio" if s != "world" else ""   # (v1.1.15: the world is chosen; the "world" step tests choosing it)
 		# (the steps about placing the cue ball see Play in place's placing start for themselves)
@@ -6451,19 +6469,24 @@ func _tour_step(dir: String, s: String) -> void:
 				ui_root.add_child(pv)
 				await _wait(1.2)
 				var nm := "xp" if pk_i == 5 else str(pk_i + 1)
-				if PackageView.flat_mode == 1:
-					pk_ok = pk_ok and pv.get("_flat") != null and (pv.get("_flat") as TextureRect).texture != null    # (baked picture)
-				else:
-					pk_ok = pk_ok and pv.get("_lid") != null and (pv.get("_lid") as Node3D).get_child_count() > 0
+				pk_ok = pk_ok and pv.get("_still") != null
+				var fixed := pv.get_global_transform()
+				var calls := [0]
+				pv.opened.connect(func(): calls[0] += 1)
 				await _shot(dir, "pk_%s_shut" % nm)
 				pv.open()
+				pv.open()
+				if not Game.get_s("reduced_motion"):
+					pk_ok = pk_ok and pv.get("_sheet") != null
 				await pv.opened
-				await _wait(0.9)
+				await _wait(0.4)
+				pk_ok = pk_ok and pv.get("_second") != null and pv.get("_frame") == PackageView.LAST
+				pk_ok = pk_ok and calls[0] == 1 and pv.get_global_transform().is_equal_approx(fixed)
 				await _shot(dir, "pk_%s_open" % nm)
 				pv.queue_free()
 				await _wait(0.2)
 			pk_bg.queue_free()
-			print("PACKAGES %s" % ("PASS" if pk_ok else "FAIL (a model has no lid, or no baked picture)"))
+			print("PACKAGES %s" % ("PASS" if pk_ok else "FAIL (still, opening, event count or transform)"))
 		"perf":
 			await _perf_tour(dir)
 		"store":
@@ -6837,24 +6860,6 @@ func _tour_step(dir: String, s: String) -> void:
 			await _wait(0.8)
 			print("LOADVIDEO end %d" % Engine.get_frames_drawn())
 			get_tree().quit()
-		"pkbake":
-			# the baked pictures of the packages and the XP chest (PackageView falls back to them on a phone that can't
-			# draw the 3D picture): 512 px, transparent, from the same camera, at rest
-			var pk_dir := ProjectSettings.globalize_path("res://assets/icons/packages")
-			DirAccess.make_dir_recursive_absolute(pk_dir)
-			for pk_i in 6:
-				var pv: PackageView = PackageView.xp_chest(512.0) if pk_i == 5 else PackageView.new(pk_i + 1, 512.0)
-				pv.set_live(false)
-				ui_root.add_child(pv)
-				for k in 8:
-					await RenderingServer.frame_post_draw
-				var pk_img: Image = (pv.get("_vp") as SubViewport).get_texture().get_image()
-				pk_img.resize(512, 512, Image.INTERPOLATE_LANCZOS)
-				var pk_nm := "xp_chest" if pk_i == 5 else "pk_%d" % (pk_i + 1)
-				pk_img.save_png(pk_dir.path_join(pk_nm + ".png"))
-				print("PKBAKE %s (%d drawn pixels)" % [pk_nm, _opaque_count(pk_img)])
-				pv.queue_free()
-				await _wait(0.2)
 		"breakview":
 			# a head-on break seen from above, for judging how the rack spreads (record with --write-movie):
 			# --bpow=0.85 power, --byaw=0 degrees off the line through the foot spot
@@ -8047,7 +8052,7 @@ func _tour_step(dir: String, s: String) -> void:
 			Game.progress["pk_time"] = {"30": Game.now() - 60}
 			for code in la_langs:
 				Loc.set_language(code)
-				for page in ["chest", "packages", "pk1", "pk3", "pk4", "pk5"]:
+				for page in ["chest", "packages", "pk1", "pk2", "pk3", "pk4", "pk5"]:
 					# pk1..pk5: the package of that rarity in front, so each package's (translated) name is checked
 					if page.begins_with("pk"):
 						var lv: int = [0, 1, 27, 53, 79, 105][int(page.substr(2))]
@@ -8356,6 +8361,12 @@ func _tour_step(dir: String, s: String) -> void:
 			for bi in game.sim.pos.size():
 				if game.sim.st[bi] != PoolSim.ST_POCKETED:
 					on_table += 1
+			# As on the initial break, Play in place waits for cue-ball placement.
+			# A re-rack reuses the match, so start_match's tour helper is not called.
+			if stage.mode == Stage.Mode.STUDIO:
+				cchk.call("... studio re-rack awaits cue placement", game.state == PoolGame.State.BALL_IN_HAND and game.break_pending() and game.is_human_turn())
+				if game.state == PoolGame.State.BALL_IN_HAND:
+					game.confirm_cue_placement()
 			cchk.call("... then a fresh rack and the cue is live", _results == null and on_table == 16 and game.state == PoolGame.State.AIM, "%d balls" % on_table)
 			_end_match()
 			# ---- a versus match: the advert follows its score screen too
@@ -8899,17 +8910,8 @@ func _tour_step(dir: String, s: String) -> void:
 			await _wait(3.0)
 			await _shot(dir, "menu_after_1_menu")
 			for pv in _screen.find_children("*", "PackageView", true, false):
-				var vp: SubViewport = pv.get("_vp")
-				var drawn := -1
-				if vp:
-					var img := vp.get_texture().get_image()
-					drawn = 0
-					for y in range(0, img.get_height(), 8):
-						for x in range(0, img.get_width(), 8):
-							if img.get_pixel(x, y).a > 0.5:
-								drawn += 1
-				print("MENUAFTER view %s flat_mode=%d flat=%s vp=%s mode=%s drawn=%d visible=%s rect=%s" % [pv.get_parent().name, PackageView.flat_mode,
-					str(pv.get("_flat") != null), str(vp != null), str(vp.render_target_update_mode) if vp else "-", drawn, str(pv.is_visible_in_tree()), str(pv.get_global_rect())])
+				print("MENUAFTER view %s drawn=%s visible=%s rect=%s" % [pv.get_parent().name,
+					str(pv.get("_still") != null), str(pv.is_visible_in_tree()), str(pv.get_global_rect())])
 		"results":
 			_results = Overlays.Results.new(self, {"mode": "versus", "winner": 0, "winner_name": "Player 1", "reason": "Sank the 8!", "shots": 23, "vs_ai": true, "ai_level": 2})
 			overlay_host.add_child(_results)
